@@ -50,9 +50,9 @@ export function ControlPanel({
   const facingSet = new Set(facingEdgeIndices);
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-[#2b2b30] bg-[#161619] p-2.5 text-xs">
+    <div className="@container flex flex-col gap-2 rounded-md border border-[#2b2b30] bg-[#161619] p-2.5 text-xs">
       {/* Row 1: Plot Preset + Draw + Building Type */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 @[360px]:grid-cols-2">
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label
@@ -197,7 +197,7 @@ export function ControlPanel({
         <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
           <Ruler className="h-3 w-3 text-zinc-400" /> Road Width Scenario (Legal ROW Unverified)
         </div>
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-1 @[350px]:grid-cols-4">
           {(
             [
               { id: 'DEMO_10M', label: 'Demo: 10 m' },

@@ -64,7 +64,14 @@ export function MapPlotEditor({
     mapRef.current = map;
     layersRef.current = group;
 
+    // Redraw Leaflet tiles & vector overlays whenever the pane is resized
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(containerRef.current);
+
     return () => {
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       layersRef.current = null;

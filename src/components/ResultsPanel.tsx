@@ -44,7 +44,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
   const activeChecks = activeConcept?.checks ?? result.ruleSummary;
 
   return (
-    <div className="flex flex-col gap-3 text-xs">
+    <div className="@container flex flex-col gap-3 text-xs">
       {/* Validation Error */}
       {!result.isValidPolygon && (
         <div className="rounded-md border border-[#2b2b30] border-l-2 border-l-rose-400 bg-[#161619] p-3 text-zinc-200">
@@ -176,7 +176,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
           </div>
 
           {/* Visually Secondary Reference Ceilings */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="mt-2.5 grid grid-cols-1 gap-2 @[340px]:grid-cols-2">
             <div className="rounded border border-[#26262b] bg-[#121214] px-2.5 py-2">
               <div className="text-[10px] uppercase tracking-wider text-zinc-500">
                 Theoretical FAR (8:1 Ceiling)
@@ -212,9 +212,9 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
         </div>
       )}
 
-      {/* Concept Comparison Cards */}
+      {/* Concept Comparison Cards (stack on narrow panes, 2-up when wide) */}
       {!isOutOfScope && result.concepts.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 @[390px]:grid-cols-2">
           {result.concepts.map((concept) => {
             const isSelected = activeConcept?.id === concept.id;
             return (
@@ -282,7 +282,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto results-scrollbar">
               <table className="w-full text-left text-[11px]">
                 <thead className="border-b border-[#2b2b30] text-[10px] uppercase tracking-wider text-zinc-400">
                   <tr>
@@ -329,7 +329,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
             <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
               Geometric Open Space &amp; Permeable Planting
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="grid grid-cols-1 gap-2 text-[11px] @[340px]:grid-cols-2">
               <div className="rounded border border-[#26262b] bg-[#121214] p-2">
                 <div className="text-zinc-400">Qualifying Open Space (ที่ว่าง)</div>
                 <div className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
