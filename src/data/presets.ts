@@ -70,7 +70,7 @@ export const PLOT_PRESETS: PlotPreset[] = [
   },
   {
     id: 'concave-l',
-    label: 'Concave L-Shape (~1,795 m²)',
+    label: 'Concave L-Shape (~2,244 m²)',
     description: 'Non-rectangular concave L-shaped plot inside ย.10-8 with an interior notch.',
     ringLonLat: [
       [100.58325, 13.72825],

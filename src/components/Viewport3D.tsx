@@ -438,52 +438,53 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     <div className="relative h-full w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
       <div ref={mountRef} className="h-full w-full" />
 
-      {/* Camera presets */}
-      <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => setCameraPreset('PERSP')}
-          className="rounded bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-        >
-          3D Orbit
-        </button>
-        <button
-          type="button"
-          onClick={() => setCameraPreset('STREET_SECTION')}
-          className="rounded bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-        >
-          2:1 Street Profile
-        </button>
-        <button
-          type="button"
-          onClick={() => setCameraPreset('TOP')}
-          className="rounded bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-        >
-          Site Plan
-        </button>
-      </div>
-
-      {/* Layer toggles */}
-      <div className="absolute right-2.5 top-2.5 flex flex-wrap gap-1.5">
-        {[
-          { label: 'Envelope', active: showEnvelope, toggle: () => setShowEnvelope((v) => !v) },
-          { label: 'Floors', active: showConcept, toggle: () => setShowConcept((v) => !v) },
-          { label: 'Open/Green', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
-          { label: 'Context', active: showContext, toggle: () => setShowContext((v) => !v) },
-        ].map((item) => (
+      {/* Top Toolbar: Camera presets & Layer toggles (non-overlapping flex bar) */}
+      <div className="pointer-events-none absolute left-2.5 right-2.5 top-2.5 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap gap-1">
           <button
-            key={item.label}
             type="button"
-            onClick={item.toggle}
-            className={`rounded px-2 py-1 text-xs font-medium ring-1 transition ${
-              item.active
-                ? 'bg-sky-500/20 text-sky-300 ring-sky-500/50'
-                : 'bg-slate-900/80 text-slate-400 ring-slate-700'
-            }`}
+            onClick={() => setCameraPreset('PERSP')}
+            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
           >
-            {item.label}
+            3D Orbit
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setCameraPreset('STREET_SECTION')}
+            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
+          >
+            2:1 Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setCameraPreset('TOP')}
+            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
+          >
+            Plan
+          </button>
+        </div>
+
+        <div className="pointer-events-auto flex flex-wrap gap-1">
+          {[
+            { label: 'Envelope', active: showEnvelope, toggle: () => setShowEnvelope((v) => !v) },
+            { label: 'Floors', active: showConcept, toggle: () => setShowConcept((v) => !v) },
+            { label: 'Open/Green', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
+            { label: 'Context', active: showContext, toggle: () => setShowContext((v) => !v) },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.toggle}
+              className={`rounded px-2 py-1 text-[11px] font-medium ring-1 transition ${
+                item.active
+                  ? 'bg-sky-500/20 text-sky-300 ring-sky-500/50'
+                  : 'bg-slate-900/80 text-slate-400 ring-slate-700'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Provenance Legend */}
