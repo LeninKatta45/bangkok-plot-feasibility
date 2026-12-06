@@ -422,6 +422,195 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
   };
 }
 
+function build4FGardenPavilionCondo(input: GenerateConceptsInput): ConceptDesign | null {
+  const {
+    localPlotRing,
+    facingEdgeIndices,
+    roadAssessment,
+    roadWidthMode,
+    zoneCheck,
+  } = input;
+
+  const open = ensureCCW(localPlotRing);
+  const { origin, uDir, vDir, frontEdgeLine } = getLocalFrameFromFrontEdge(open, facingEdgeIndices);
+  const facingSet = new Set(facingEdgeIndices);
+
+  const totalHeightM = 12.6; // F1 3.6 m + 3 x 3.0 m (<= 15.0 m => Clause 55 = 1.0 m)
+  const clause50Front = roadAssessment.roadSetupResolved
+    ? computeClause50FrontSetbackM(roadAssessment.roadWidthM)
+    : null;
+  const clause55 = computeClause55ClearSpaceM(totalHeightM); // 1.0 m
+  const clause54 = computeClause54OpeningSetbackM(totalHeightM); // 3.0 m
+
+  const modeledFrontSetback = Math.max(clause50Front ?? 1.0, clause55);
+  const modeledSideRearSetback = Math.max(clause54, clause55);
+
+  const edgeSetbacks = open.map((_, idx) =>
+    facingSet.has(idx) ? modeledFrontSetback : modeledSideRearSetback
+  );
+  const setbackPolys = insetPolygonByEdgeSetbacks(open, edgeSetbacks);
+  const span = estimateUsableSpan(setbackPolys, origin, uDir, vDir);
+  if (
+    span.totalAreaSqm < MIN_VIABLE_PLATE_SQM ||
+    span.maxWidthM < MIN_VIABLE_WIDTH_M ||
+    span.maxDepthM < MIN_VIABLE_DEPTH_M
+  ) {
+    return null;
+  }
+
+  const bounds = projectBoundsInFrame(setbackPolys, origin, uDir, vDir);
+  const uSpan = bounds.uMax - bounds.uMin;
+  const vSpan = bounds.vMax - bounds.vMin;
+
+  // Distinct Twin Split-Wing Garden Pavilion typology flanking a central landscaped garden
+  const vMin = bounds.vMin + Math.min(2.0, vSpan * 0.08);
+  const vMax = bounds.vMax - Math.min(8.0, vSpan * 0.24);
+  if (vMax - vMin < MIN_VIABLE_DEPTH_M) return null;
+
+  const candidateWings: Polygon2D[] = [];
+  let centralCourtPoly: Polygon2D | null = null;
+  if (uSpan >= 24.0) {
+    const gapWidth = Math.min(10.0, uSpan * 0.28);
+    const wingWidth = (uSpan - gapWidth) / 2.0 - 1.5;
+    if (wingWidth >= MIN_VIABLE_WIDTH_M) {
+      const leftMin = bounds.uMin + 1.0;
+      const leftMax = leftMin + wingWidth;
+      const rightMax = bounds.uMax - 1.0;
+      const rightMin = rightMax - wingWidth;
+      candidateWings.push(
+        makeOrientedRect(origin, uDir, vDir, leftMin, leftMax, vMin, vMax),
+        makeOrientedRect(origin, uDir, vDir, rightMin, rightMax, vMin, vMax)
+      );
+      centralCourtPoly = makeOrientedRect(
+        origin,
+        uDir,
+        vDir,
+        leftMax + 0.5,
+        rightMin - 0.5,
+        vMin,
+        bounds.vMax - 0.5
+      );
+    }
+  }
+  if (candidateWings.length === 0) {
+    // Fallback single compact pavilion if span < 24 m
+    const compactW = Math.max(MIN_VIABLE_WIDTH_M, uSpan * 0.65);
+    const uMid = (bounds.uMin + bounds.uMax) / 2;
+    candidateWings.push(
+      makeOrientedRect(origin, uDir, vDir, uMid - compactW / 2, uMid + compactW / 2, vMin, vMax)
+    );
+  }
+
+  const groundFootprintPolys = intersectPolys(candidateWings, setbackPolys);
+  if (multiPolygonAreaSqm(groundFootprintPolys) < MIN_VIABLE_PLATE_SQM) {
+    return null;
+  }
+
+  const floorDefs = [
+    { label: 'F1', use: 'Garden Lobby & Lounge', heightM: 3.6, polys: groundFootprintPolys },
+    { label: 'F2', use: 'Garden Suites', heightM: 3.0, polys: groundFootprintPolys },
+    { label: 'F3', use: 'Garden Suites', heightM: 3.0, polys: groundFootprintPolys },
+    { label: 'F4', use: 'Penthouse Garden Suites', heightM: 3.0, polys: groundFootprintPolys },
+  ];
+
+  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadAssessment);
+  const totalGfaSqm = floors.reduce((sum, f) => sum + f.areaSqm, 0);
+  const plotAreaSqm = multiPolygonAreaSqm([[open]]);
+
+  const plotBounds = projectBoundsInFrame([[open]], origin, uDir, vDir);
+  const uMid = (plotBounds.uMin + plotBounds.uMax) / 2;
+  const drivewayPoly = makeOrientedRect(
+    origin,
+    uDir,
+    vDir,
+    uMid - 2.0,
+    uMid + 2.0,
+    plotBounds.vMin,
+    Math.min(vMin + 6.0, plotBounds.vMax - 6.0)
+  );
+  const canopyPoly = makeOrientedRect(
+    origin,
+    uDir,
+    vDir,
+    uMid - 3.0,
+    uMid + 3.0,
+    Math.max(plotBounds.vMin, vMin - 2.5),
+    vMin + 1.0
+  );
+  const plantingPolys: Polygon2D[] = [
+    makeOrientedRect(
+      origin,
+      uDir,
+      vDir,
+      plotBounds.uMin + 1.0,
+      plotBounds.uMax - 1.0,
+      vMax + 0.5,
+      plotBounds.vMax - 0.5
+    ),
+  ];
+  if (centralCourtPoly) plantingPolys.push(centralCourtPoly);
+
+  const openSpace = evaluateOpenSpaceGeometry({
+    plotPoly: [open],
+    groundFootprintPolys,
+    coveredProjectionsPolys: [canopyPoly],
+    uncoveredHardscapePolys: [drivewayPoly],
+    explicitPlantingPolys: plantingPolys,
+    buildingType: 'condo',
+    totalGfaSqm,
+  });
+
+  const groundMinFrontDistM = minDistanceFromFrontLine(groundFootprintPolys, frontEdgeLine);
+  const groundMinSideRearDistM = measureMinSideRearDistanceM(
+    groundFootprintPolys,
+    open,
+    facingEdgeIndices
+  );
+  const frontFacadeLengthM = estimateFrontFacadeLengthM(groundFootprintPolys, frontEdgeLine);
+  const rearWalkwayWidthM = measureRearWalkwayWidthM(
+    groundFootprintPolys,
+    origin,
+    uDir,
+    vDir,
+    open
+  );
+
+  const ruleEval = evaluateConceptRules({
+    plotAreaSqm,
+    zoneCheck,
+    roadAssessment,
+    roadWidthMode,
+    buildingType: 'condo',
+    totalHeightM,
+    totalGfaSqm,
+    floors,
+    openSpace,
+    frontEdgeLine,
+    groundMinFrontDistM,
+    groundMinSideRearDistM,
+    frontFacadeLengthM,
+    rearWalkwayWidthM,
+  });
+
+  return {
+    id: 'condo-4f-pavilion',
+    name: '4-Floor Garden Pavilion Condo',
+    typology: 'Low-Rise Twin Garden Pavilions (4F, 12.6 m)',
+    totalHeightM,
+    totalGfaSqm,
+    achievedFar: plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0,
+    floors,
+    openSpace,
+    governingFrontSetbackM: ruleEval.governingFrontSetbackM,
+    clause50FrontSetbackM: ruleEval.clause50FrontSetbackM,
+    clause55ClearSpaceM: ruleEval.clause55ClearSpaceM,
+    clause54SideRearSetbackM: ruleEval.clause54SideRearSetbackM,
+    modeledChecksStatus: ruleEval.modeledChecksStatus,
+    overallVerdict: ruleEval.overallVerdict,
+    checks: ruleEval.checks,
+  };
+}
+
 function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | null {
   const {
     localPlotRing,
@@ -519,13 +708,22 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
     vMax + 2.2, // leave 2.2 m rear walkway clear for Clause 52(7), plant beyond it!
     plotBounds.vMax - 0.5
   );
+  const sideGardenPoly = makeOrientedRect(
+    origin,
+    uDir,
+    vDir,
+    plotBounds.uMin + 0.5,
+    uMin - 0.3,
+    vMin + 1.0,
+    vMax
+  );
 
   const openSpace = evaluateOpenSpaceGeometry({
     plotPoly: [open],
     groundFootprintPolys,
     coveredProjectionsPolys: [canopyPoly],
     uncoveredHardscapePolys: [drivewayPoly],
-    explicitPlantingPolys: [rearGardenPoly],
+    explicitPlantingPolys: [rearGardenPoly, sideGardenPoly],
     buildingType: 'office',
     totalGfaSqm,
   });
@@ -566,6 +764,178 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
     id: 'office-6f-boutique',
     name: '6-Floor Street-Front Boutique Office',
     typology: 'Below-High-Rise Office Bar (6F, 21.5 m)',
+    totalHeightM,
+    totalGfaSqm,
+    achievedFar: plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0,
+    floors,
+    openSpace,
+    governingFrontSetbackM: ruleEval.governingFrontSetbackM,
+    clause50FrontSetbackM: ruleEval.clause50FrontSetbackM,
+    clause55ClearSpaceM: ruleEval.clause55ClearSpaceM,
+    clause54SideRearSetbackM: ruleEval.clause54SideRearSetbackM,
+    modeledChecksStatus: ruleEval.modeledChecksStatus,
+    overallVerdict: ruleEval.overallVerdict,
+    checks: ruleEval.checks,
+  };
+}
+
+function build4FCourtyardOffice(input: GenerateConceptsInput): ConceptDesign | null {
+  const {
+    localPlotRing,
+    facingEdgeIndices,
+    roadAssessment,
+    roadWidthMode,
+    zoneCheck,
+  } = input;
+
+  const open = ensureCCW(localPlotRing);
+  const { origin, uDir, vDir, frontEdgeLine } = getLocalFrameFromFrontEdge(open, facingEdgeIndices);
+  const facingSet = new Set(facingEdgeIndices);
+
+  const totalHeightM = 14.5; // F1 4.0 m + 3 x 3.5 m (<= 15.0 m => Clause 55 = 1.0 m)
+  const clause50Front = roadAssessment.roadSetupResolved
+    ? computeClause50FrontSetbackM(roadAssessment.roadWidthM)
+    : null;
+  const clause55 = computeClause55ClearSpaceM(totalHeightM); // 1.0 m
+  const clause54 = computeClause54OpeningSetbackM(totalHeightM); // 3.0 m
+
+  const modeledFrontSetback = Math.max(clause50Front ?? 1.0, clause55);
+  const modeledSideRearSetback = Math.max(clause54, clause55);
+
+  const edgeSetbacks = open.map((_, idx) =>
+    facingSet.has(idx) ? modeledFrontSetback : modeledSideRearSetback
+  );
+  const setbackPolys = insetPolygonByEdgeSetbacks(open, edgeSetbacks);
+  const span = estimateUsableSpan(setbackPolys, origin, uDir, vDir);
+  if (
+    span.totalAreaSqm < MIN_VIABLE_PLATE_SQM ||
+    span.maxWidthM < MIN_VIABLE_WIDTH_M ||
+    span.maxDepthM < MIN_VIABLE_DEPTH_M
+  ) {
+    return null;
+  }
+
+  const bounds = projectBoundsInFrame(setbackPolys, origin, uDir, vDir);
+  const uSpan = bounds.uMax - bounds.uMin;
+  const vSpan = bounds.vMax - bounds.vMin;
+
+  // Distinct U-shaped Courtyard Studio Office (street-front facade > 1/8 perimeter for Clause 53;
+  // rear landscaped court opens to rear garden beyond >= 2.2 m Clause 52(7) service walkway)
+  const uMin = bounds.uMin + Math.min(2.0, uSpan * 0.06);
+  const uMax = bounds.uMax - Math.min(5.0, uSpan * 0.14);
+  const vMin = bounds.vMin + Math.min(1.5, vSpan * 0.05);
+  const vMax = bounds.vMin + Math.min(vSpan * 0.78, 25.0);
+  if (uMax - uMin < MIN_VIABLE_WIDTH_M || vMax - vMin < MIN_VIABLE_DEPTH_M) return null;
+
+  const fullRect = makeOrientedRect(origin, uDir, vDir, uMin, uMax, vMin, vMax);
+  let studioPolys: MultiPolygon2D = [fullRect];
+  let courtGarden: Polygon2D | null = null;
+  if (uMax - uMin >= 20.0 && vMax - vMin >= 16.0) {
+    const cUMin = uMin + 7.5;
+    const cUMax = uMax - 7.5;
+    const cVMin = vMin + 8.5;
+    const cVMax = vMax;
+    if (cUMax - cUMin >= 6.0 && cVMax - cVMin >= 6.0) {
+      const notch = makeOrientedRect(origin, uDir, vDir, cUMin, cUMax, cVMin, cVMax + 0.5);
+      studioPolys = differencePolys([fullRect], [notch]);
+      courtGarden = makeOrientedRect(origin, uDir, vDir, cUMin + 1.0, cUMax - 1.0, cVMin + 1.0, cVMax - 0.5);
+    }
+  }
+
+  const groundFootprintPolys = intersectPolys(studioPolys, setbackPolys);
+  if (multiPolygonAreaSqm(groundFootprintPolys) < MIN_VIABLE_PLATE_SQM) {
+    return null;
+  }
+
+  const floorDefs = [
+    { label: 'F1', use: 'Studio Reception & Cafe', heightM: 4.0, polys: groundFootprintPolys },
+    { label: 'F2', use: 'Studio Workspaces', heightM: 3.5, polys: groundFootprintPolys },
+    { label: 'F3', use: 'Studio Workspaces', heightM: 3.5, polys: groundFootprintPolys },
+    { label: 'F4', use: 'Executive & Terrace', heightM: 3.5, polys: groundFootprintPolys },
+  ];
+
+  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadAssessment);
+  const totalGfaSqm = floors.reduce((sum, f) => sum + f.areaSqm, 0);
+  const plotAreaSqm = multiPolygonAreaSqm([[open]]);
+
+  const plotBounds = projectBoundsInFrame([[open]], origin, uDir, vDir);
+  const drivewayPoly = makeOrientedRect(
+    origin,
+    uDir,
+    vDir,
+    uMax + 0.2,
+    plotBounds.uMax - 1.5,
+    plotBounds.vMin,
+    Math.min(plotBounds.vMax - 2.5, vMax + 2.0)
+  );
+  const canopyPoly = makeOrientedRect(
+    origin,
+    uDir,
+    vDir,
+    uMax - 1.5,
+    Math.min(plotBounds.uMax, uMax + 2.0),
+    vMin + 2.0,
+    vMin + 7.0
+  );
+  const plantingPolys: Polygon2D[] = [
+    makeOrientedRect(
+      origin,
+      uDir,
+      vDir,
+      plotBounds.uMin + 1.0,
+      plotBounds.uMax - 1.0,
+      vMax + 2.2,
+      plotBounds.vMax - 0.5
+    ),
+  ];
+  if (courtGarden) plantingPolys.push(courtGarden);
+
+  const openSpace = evaluateOpenSpaceGeometry({
+    plotPoly: [open],
+    groundFootprintPolys,
+    coveredProjectionsPolys: [canopyPoly],
+    uncoveredHardscapePolys: [drivewayPoly],
+    explicitPlantingPolys: plantingPolys,
+    buildingType: 'office',
+    totalGfaSqm,
+  });
+
+  const groundMinFrontDistM = minDistanceFromFrontLine(groundFootprintPolys, frontEdgeLine);
+  const groundMinSideRearDistM = measureMinSideRearDistanceM(
+    groundFootprintPolys,
+    open,
+    facingEdgeIndices
+  );
+  const frontFacadeLengthM = estimateFrontFacadeLengthM(groundFootprintPolys, frontEdgeLine);
+  const rearWalkwayWidthM = measureRearWalkwayWidthM(
+    groundFootprintPolys,
+    origin,
+    uDir,
+    vDir,
+    open
+  );
+
+  const ruleEval = evaluateConceptRules({
+    plotAreaSqm,
+    zoneCheck,
+    roadAssessment,
+    roadWidthMode,
+    buildingType: 'office',
+    totalHeightM,
+    totalGfaSqm,
+    floors,
+    openSpace,
+    frontEdgeLine,
+    groundMinFrontDistM,
+    groundMinSideRearDistM,
+    frontFacadeLengthM,
+    rearWalkwayWidthM,
+  });
+
+  return {
+    id: 'office-4f-courtyard',
+    name: '4-Floor Courtyard Studio Office',
+    typology: 'Low-Rise U-Court Studio (4F, 14.5 m)',
     totalHeightM,
     totalGfaSqm,
     achievedFar: plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0,
@@ -719,13 +1089,16 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
 
 export function generateConcepts(input: GenerateConceptsInput): GenerateConceptsOutput {
   const concepts: ConceptDesign[] = [];
-  const primary =
-    input.buildingType === 'condo'
-      ? build7FCourtyardCondo(input)
-      : build6FBoutiqueOffice(input);
-
-  if (primary) {
-    concepts.push(primary);
+  if (input.buildingType === 'condo') {
+    const c1 = build7FCourtyardCondo(input);
+    const c2 = build4FGardenPavilionCondo(input);
+    if (c1) concepts.push(c1);
+    if (c2) concepts.push(c2);
+  } else {
+    const o1 = build6FBoutiqueOffice(input);
+    const o2 = build4FCourtyardOffice(input);
+    if (o1) concepts.push(o1);
+    if (o2) concepts.push(o2);
   }
 
   const towerFixtureResult = input.evaluate15FloorTowerFixture

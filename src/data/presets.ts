@@ -40,8 +40,9 @@ export const NAMED_MAPPED_ROADS: NamedRoadOption[] = (() => {
       }
     }
   }
+  const sorted = Array.from(grouped.values()).sort((a, b) => a.name.localeCompare(b.name));
   return [
-    ...Array.from(grouped.values()),
+    ...sorted,
     {
       id: 'UNRESOLVED',
       name: 'Unresolved / No Mapped Road Linked',

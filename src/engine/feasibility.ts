@@ -103,6 +103,21 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
         inwardUnitNormal: null,
         simplifiedPlaneAssumptions: [],
       },
+      shortEnvelope: {
+        roadSetupResolved: false,
+        scenarioRoadWidthM: null,
+        v1HeightCapM: 15.0,
+        modeledForHeightOver15M: false,
+        clause50FrontSetbackM: null,
+        governingFrontSetbackM: 1.0,
+        sideRearSetbackM: clause54,
+        setbackPolygons: [],
+        maxEnvelopeVolumeM3: 0,
+        maxEnvelopeSliceAreaSqm: 0,
+        frontEdgeLine: null,
+        inwardUnitNormal: null,
+        simplifiedPlaneAssumptions: [],
+      },
       concepts: [],
       infeasibilityReason: 'No supported concept fits these assumptions due to invalid plot geometry.',
       modeledChecksStatus: 'FAIL',
@@ -133,6 +148,12 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     mappedFacingEdges,
     roadAssessment,
     targetConceptHeightM
+  );
+  const shortEnvelope = buildEnvelopeSummary(
+    localPlotRing,
+    mappedFacingEdges,
+    roadAssessment,
+    input.buildingType === 'condo' ? 12.6 : 14.5
   );
 
   const conceptOut = generateConcepts({
@@ -167,6 +188,7 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     roadAssessment,
     theoreticalFarCapSqm: plotAreaSqm * Y10_MAX_FAR,
     envelope,
+    shortEnvelope,
     concepts: conceptOut.concepts,
     towerFixtureResult: conceptOut.towerFixtureResult,
     infeasibilityReason: conceptOut.infeasibilityReason,

@@ -152,6 +152,7 @@ export interface FeasibilityResult {
   roadAssessment: RoadSetupAssessment;
   theoreticalFarCapSqm: number;
   envelope: EnvelopeSummary;
+  shortEnvelope: EnvelopeSummary;
   concepts: ConceptDesign[];
   towerFixtureResult?: ConceptDesign;
   infeasibilityReason?: string;
