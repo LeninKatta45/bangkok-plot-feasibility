@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "bangkok-y10-8-feasibility": "file:",
     "earcut": "^3.0.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
@@ -24,7 +25,6 @@
     "@types/earcut": "^2.1.4",
     "@types/leaflet": "^1.9.16",
     "@types/node": "^22.10.2",
-    "@types/polygon-clipping": "^0.15.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
     "@types/three": "^0.171.0",
