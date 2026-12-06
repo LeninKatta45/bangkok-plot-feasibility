@@ -408,7 +408,7 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
       2
     );
     expect(cwRes.concepts[0].floors[6].max2to1AllowedAtFrontM).toBeCloseTo(
-      ccwRes.concepts[0].floors[6].max2to1AllowedAtFrontM,
+      ccwRes.concepts[0].floors[6].max2to1AllowedAtFrontM!,
       3
     );
   });
@@ -463,5 +463,82 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
       'NEEDS_VERIFICATION'
     );
     expect(borderRes.overallVerdict).toBe('NEEDS_VERIFICATION');
+  });
+
+  it('11. Keeps checklist, floor table, and envelope consistent on wrong edge (8 m + Edge #1) and unresolved corner', () => {
+    // 8 m + wrong Edge #1: road setup unresolved across ALL 3 outputs (no 10,210 m² envelope, no failing F7 flag, no PASS modeled status)
+    const wrongEdge8m = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [0],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_8M',
+      buildingType: 'condo',
+    });
+    expect(wrongEdge8m.roadAssessment.roadSetupResolved).toBe(false);
+    expect(wrongEdge8m.envelope.roadSetupResolved).toBe(false);
+    expect(wrongEdge8m.envelope.maxEnvelopeSliceAreaSqm).toBe(0);
+    expect(wrongEdge8m.envelope.maxEnvelopeVolumeM3).toBe(0);
+    expect(wrongEdge8m.modeledChecksStatus).toBe('NEEDS_VERIFICATION');
+    expect(wrongEdge8m.overallVerdict).toBe('NEEDS_VERIFICATION');
+    expect(wrongEdge8m.concepts[0].floors[6].fits2to1AtTopElevation).toBeNull();
+    expect(
+      wrongEdge8m.concepts[0].checks.find((c) => c.id === 'clause-50-front')?.status
+    ).toBe('NEEDS_VERIFICATION');
+    expect(
+      wrongEdge8m.concepts[0].checks.find((c) => c.id === 'clause-49-height-plane')?.status
+    ).toBe('NEEDS_VERIFICATION');
+
+    // Valid aligned Edge #3, but cornerConditionUnresolved = true on 8 m and 10 m
+    for (const mode of ['DEMO_8M', 'DEMO_10M'] as const) {
+      const cornerRes = evaluatePlotFeasibility({
+        ringLonLat: DEMO_RECT.ringLonLat,
+        facingEdgeIndices: [2],
+        selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+        cornerConditionUnresolved: true,
+        roadWidthMode: mode,
+        buildingType: 'condo',
+      });
+      expect(cornerRes.roadAssessment.roadSetupResolved).toBe(false);
+      expect(cornerRes.envelope.roadSetupResolved).toBe(false);
+      expect(cornerRes.envelope.maxEnvelopeSliceAreaSqm).toBe(0);
+      expect(cornerRes.modeledChecksStatus).toBe('NEEDS_VERIFICATION');
+      expect(cornerRes.concepts[0].floors[6].fits2to1AtTopElevation).toBeNull();
+      expect(
+        cornerRes.concepts[0].checks.find((c) => c.id === 'clause-50-front')?.status
+      ).toBe('NEEDS_VERIFICATION');
+      expect(
+        cornerRes.concepts[0].checks.find((c) => c.id === 'clause-49-height-plane')?.status
+      ).toBe('NEEDS_VERIFICATION');
+    }
+  });
+
+  it('12. Validates empty, 2-point, and invalid rings first without crashing', () => {
+    const emptyRes = evaluatePlotFeasibility({
+      ringLonLat: [],
+      facingEdgeIndices: [0],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(emptyRes.isValidPolygon).toBe(false);
+    expect(emptyRes.validationError).toBeTruthy();
+    expect(emptyRes.concepts.length).toBe(0);
+    expect(emptyRes.modeledChecksStatus).toBe('FAIL');
+    expect(emptyRes.overallVerdict).toBe('FAIL');
+
+    const twoPtRes = evaluatePlotFeasibility({
+      ringLonLat: [
+        [100.5833, 13.7283],
+        [100.5837, 13.7283],
+      ],
+      facingEdgeIndices: [0],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(twoPtRes.isValidPolygon).toBe(false);
+    expect(twoPtRes.validationError).toContain('at least 3 vertices');
+    expect(twoPtRes.concepts.length).toBe(0);
+    expect(twoPtRes.overallVerdict).toBe('FAIL');
   });
 });

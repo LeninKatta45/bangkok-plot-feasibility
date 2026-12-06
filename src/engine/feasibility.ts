@@ -6,12 +6,18 @@ import {
   isSimplePolygon,
   lonLatToLocal,
   ringAreaSqm,
-  ringCentroid,
   ringPerimeterM,
   stripClosingPoint,
 } from './geometry';
-import { evaluateRoadEdgeAlignment } from './roadMatch';
-import { resolveScenarioRoadWidthM, V1_EXCLUSIONS_LIST, Y10_MAX_FAR } from './rules';
+import { buildRoadSetupAssessment, evaluateRoadEdgeAlignment } from './roadMatch';
+import {
+  computeClause54OpeningSetbackM,
+  computeClause55ClearSpaceM,
+  resolveScenarioRoadWidthM,
+  V1_BELOW_HIGH_RISE_CAP_M,
+  V1_EXCLUSIONS_LIST,
+  Y10_MAX_FAR,
+} from './rules';
 import type { FeasibilityResult, PlotInput } from './types';
 import { checkZoneContainment } from './zoneCheck';
 
@@ -29,13 +35,82 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
   const simple = cleanLonLat.length >= 3 && isSimplePolygon(rawLocal);
   const normalized = simple
     ? ensureCCWWithEdgeIndices(rawLocal, input.facingEdgeIndices)
-    : { ring: rawLocal, edgeIndices: input.facingEdgeIndices, wasReversed: false };
+    : { ring: rawLocal, edgeIndices: [], wasReversed: false };
   const localPlotRing = normalized.ring;
   const mappedFacingEdges = normalized.edgeIndices;
 
-  const plotAreaSqm = ringAreaSqm(localPlotRing);
-  const perimeterM = ringPerimeterM(localPlotRing);
-  const centroidLocal = ringCentroid(localPlotRing);
+  const plotAreaSqm = simple ? ringAreaSqm(localPlotRing) : 0;
+  const perimeterM = cleanLonLat.length >= 2 ? ringPerimeterM(localPlotRing) : 0;
+
+  const roadWidthM = resolveScenarioRoadWidthM(input.roadWidthMode, input.userSuppliedRowM);
+  const targetConceptHeightM = input.buildingType === 'condo' ? 21.6 : 21.5;
+
+  // Validate polygon BEFORE running zone containment, road alignment, or envelope builder
+  if (!simple || plotAreaSqm < 50) {
+    const invalidAlignment = {
+      aligned: false,
+      minDistanceM: null,
+      reason: 'Plot polygon is invalid or incomplete (< 3 non-intersecting vertices or < 50 m²).',
+    };
+    const invalidRoadAssessment = buildRoadSetupAssessment(
+      invalidAlignment,
+      roadWidthM,
+      mappedFacingEdges,
+      Boolean(input.cornerConditionUnresolved)
+    );
+    const clause55 = computeClause55ClearSpaceM(targetConceptHeightM);
+    const clause54 = computeClause54OpeningSetbackM(targetConceptHeightM);
+
+    return {
+      isValidPolygon: false,
+      validationError:
+        cleanLonLat.length < 3
+          ? 'Plot requires at least 3 vertices to form a closed polygon.'
+          : !simple
+            ? 'Polygon edges self-intersect or contain duplicate vertices. Please redraw without crossing edges.'
+            : `Plot area (${plotAreaSqm.toFixed(1)} m²) is below the 50 m² minimum modeled plot size.`,
+      plotAreaSqm,
+      perimeterM,
+      centroidLonLat: originLonLat,
+      originLonLat,
+      localPlotRing,
+      zoneCheck: {
+        status: 'OUTSIDE',
+        insideAreaSqm: 0,
+        outsideAreaSqm: plotAreaSqm,
+        maxProtrusionM: 0,
+        minDistToBoundaryM: 0,
+        isApproximate: true,
+        detail: 'Zone containment could not be evaluated on an invalid/incomplete polygon.',
+        sourceLabel:
+          'Approximate ย.10-8 boundary (Royal Gazette B.E. 2556 p. 173 schedule traced via OSM ODbL-1.0 street centerlines)',
+      },
+      roadAlignment: invalidAlignment,
+      roadAssessment: invalidRoadAssessment,
+      theoreticalFarCapSqm: plotAreaSqm * Y10_MAX_FAR,
+      envelope: {
+        roadSetupResolved: false,
+        scenarioRoadWidthM: null,
+        v1HeightCapM: V1_BELOW_HIGH_RISE_CAP_M,
+        modeledForHeightOver15M: targetConceptHeightM > 15.0,
+        clause50FrontSetbackM: null,
+        governingFrontSetbackM: clause55,
+        sideRearSetbackM: Math.max(clause54, clause55),
+        setbackPolygons: [],
+        maxEnvelopeVolumeM3: 0,
+        maxEnvelopeSliceAreaSqm: 0,
+        frontEdgeLine: null,
+        inwardUnitNormal: null,
+        simplifiedPlaneAssumptions: [],
+      },
+      concepts: [],
+      infeasibilityReason: 'No supported concept fits these assumptions due to invalid plot geometry.',
+      modeledChecksStatus: 'FAIL',
+      overallVerdict: 'FAIL',
+      ruleSummary: [],
+      v1Exclusions: V1_EXCLUSIONS_LIST,
+    };
+  }
 
   const selectedRoad =
     NAMED_MAPPED_ROADS.find((r) => r.id === input.selectedRoadId) ?? null;
@@ -47,47 +122,24 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     selectedRoad,
     originLonLat
   );
-  const roadWidthM = resolveScenarioRoadWidthM(input.roadWidthMode, input.userSuppliedRowM);
-  const targetConceptHeightM = input.buildingType === 'condo' ? 21.6 : 21.5;
+  const roadAssessment = buildRoadSetupAssessment(
+    roadAlignment,
+    roadWidthM,
+    mappedFacingEdges,
+    Boolean(input.cornerConditionUnresolved)
+  );
   const envelope = buildEnvelopeSummary(
     localPlotRing,
     mappedFacingEdges,
-    roadWidthM,
+    roadAssessment,
     targetConceptHeightM
   );
-
-  if (!simple || plotAreaSqm < 50) {
-    return {
-      isValidPolygon: false,
-      validationError: !simple
-        ? 'Polygon edges self-intersect or have fewer than 3 distinct vertices. Please redraw without crossing edges.'
-        : `Plot area (${plotAreaSqm.toFixed(1)} m²) is below the 50 m² minimum modeled plot size.`,
-      plotAreaSqm,
-      perimeterM,
-      centroidLonLat: originLonLat,
-      originLonLat,
-      localPlotRing,
-      zoneCheck,
-      roadAlignment,
-      theoreticalFarCapSqm: plotAreaSqm * Y10_MAX_FAR,
-      envelope,
-      concepts: [],
-      infeasibilityReason: 'No supported concept fits these assumptions due to invalid plot geometry.',
-      modeledChecksStatus: 'FAIL',
-      overallVerdict: 'FAIL',
-      ruleSummary: [],
-      v1Exclusions: V1_EXCLUSIONS_LIST,
-    };
-  }
 
   const conceptOut = generateConcepts({
     localPlotRing,
     facingEdgeIndices: mappedFacingEdges,
-    selectedRoad,
-    roadAlignment,
-    cornerConditionUnresolved: Boolean(input.cornerConditionUnresolved),
+    roadAssessment,
     roadWidthMode: input.roadWidthMode,
-    roadWidthM,
     buildingType: input.buildingType,
     zoneCheck,
     customConceptFrontSetbackOverrideM: input.customConceptFrontSetbackOverrideM,
@@ -107,14 +159,12 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     isValidPolygon: true,
     plotAreaSqm,
     perimeterM,
-    centroidLonLat: [
-      originLonLat[0] + (centroidLocal[0] !== 0 ? 0 : 0),
-      originLonLat[1],
-    ],
+    centroidLonLat: originLonLat,
     originLonLat,
     localPlotRing,
     zoneCheck,
     roadAlignment,
+    roadAssessment,
     theoreticalFarCapSqm: plotAreaSqm * Y10_MAX_FAR,
     envelope,
     concepts: conceptOut.concepts,

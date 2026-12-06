@@ -324,9 +324,10 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       }
     }
 
-    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope matching concept's ground clearance (NO wider lower tier!)
+    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope (hidden when road setup is unresolved)
     if (
       showEnvelope &&
+      result.envelope.roadSetupResolved &&
       result.envelope.scenarioRoadWidthM !== null &&
       result.envelope.frontEdgeLine &&
       result.envelope.inwardUnitNormal
@@ -369,7 +370,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     // 5. Active Concept Floor-by-Floor Massing (preserves courtyard holes!)
     if (showConcept && activeConcept) {
       activeConcept.floors.forEach((floor, idx) => {
-        const failsFloor = !floor.fits2to1AtTopElevation || !floor.fitsSetbackAtFloor;
+        const failsFloor = floor.fits2to1AtTopElevation === false || !floor.fitsSetbackAtFloor;
         const color = failsFloor
           ? 0xf43f5e
           : idx === 0
@@ -467,9 +468,11 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
         <div className="flex flex-wrap gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
-            {result.envelope.modeledForHeightOver15M
-              ? `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${result.envelope.v1HeightCapM} m V1 cap)`
-              : `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
+            {!result.envelope.roadSetupResolved
+              ? 'Envelope hidden (road setup unresolved)'
+              : result.envelope.modeledForHeightOver15M
+                ? `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${result.envelope.v1HeightCapM} m V1 cap)`
+                : `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Explicit Planting

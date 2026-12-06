@@ -6,11 +6,10 @@ import type {
   BuildingType,
   CheckStatus,
   FloorSpec,
-  NamedRoadOption,
   OpenSpaceBreakdown,
   Point2D,
   Polygon2D,
-  RoadEdgeAlignment,
+  RoadSetupAssessment,
   RoadWidthMode,
   RuleCheckItem,
   ZoneCheckResult,
@@ -107,12 +106,8 @@ export function maxDistanceFromFrontLine(
 export interface ConceptRuleEvalInput {
   plotAreaSqm: number;
   zoneCheck: ZoneCheckResult;
-  roadAlignment: RoadEdgeAlignment;
+  roadAssessment: RoadSetupAssessment;
   roadWidthMode: RoadWidthMode;
-  roadWidthM: number | null;
-  selectedRoad: NamedRoadOption | null;
-  facingEdgeIndices: number[];
-  cornerConditionUnresolved: boolean;
   buildingType: BuildingType;
   totalHeightM: number;
   totalGfaSqm: number;
@@ -130,7 +125,7 @@ export interface ConceptRuleEvalOutput {
   clause55ClearSpaceM: number;
   clause54SideRearSetbackM: number;
   governingFrontSetbackM: number;
-  modeledChecksStatus: 'PASS' | 'FAIL';
+  modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION';
   overallVerdict: CheckStatus;
   checks: RuleCheckItem[];
 }
@@ -139,12 +134,8 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
   const {
     plotAreaSqm,
     zoneCheck,
-    roadAlignment,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
-    selectedRoad,
-    facingEdgeIndices,
-    cornerConditionUnresolved,
     buildingType,
     totalHeightM,
     totalGfaSqm,
@@ -159,13 +150,8 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
 
   const checks: RuleCheckItem[] = [];
   const isMr33 = totalHeightM >= MR33_HEIGHT_THRESHOLD_M || totalGfaSqm >= MR33_GFA_THRESHOLD_SQM;
-  const roadUnresolved =
-    roadWidthM === null ||
-    !selectedRoad ||
-    selectedRoad.source === 'UNRESOLVED' ||
-    facingEdgeIndices.length === 0 ||
-    !roadAlignment.aligned;
-  const cornerUnresolved = cornerConditionUnresolved || facingEdgeIndices.length > 1;
+  const roadSetupResolved = roadAssessment.roadSetupResolved;
+  const roadWidthM = roadAssessment.roadWidthM;
 
   // 1. Zone Check (ย.10-8 approximate boundary only)
   checks.push({
@@ -202,10 +188,10 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
 
   // 3. V1 Modeled Scope / MR 33 High-Rise Gate
   if (isMr33) {
-    const roadMeetsMr33 = roadWidthM !== null && roadWidthM >= 10.0;
+    const roadMeetsMr33 = roadSetupResolved && roadWidthM !== null && roadWidthM >= 10.0;
     const setbackMeetsMr33 = groundMinFrontDistM >= 6.0 - 1e-3 && groundMinSideRearDistM >= 6.0 - 1e-3;
     const mr33Status: CheckStatus =
-      roadWidthM === null
+      !roadSetupResolved || roadWidthM === null
         ? 'NEEDS_VERIFICATION'
         : !roadMeetsMr33 || !setbackMeetsMr33
           ? 'FAIL'
@@ -218,11 +204,13 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
       category: 'MODELED',
       isAssumption: false,
       detail:
-        !roadMeetsMr33 && roadWidthM !== null
-          ? `Triggers MR 33 (≥ 23 m or ≥ 10,000 m²), which requires ≥ 10.0 m continuous public road (current scenario: ${roadWidthM.toFixed(1)} m).`
-          : !setbackMeetsMr33
-            ? `Triggers MR 33 6.0 m setback on all sides (front=${groundMinFrontDistM.toFixed(2)} m, side/rear=${groundMinSideRearDistM.toFixed(2)} m).`
-            : 'Meets modeled MR 33 geometry under scenario assumptions, but continuous ≥ 10 m ROW, 6 m fire-truck loop, and EIA are unverified / out of v1 scope.',
+        !roadSetupResolved
+          ? roadAssessment.reason
+          : !roadMeetsMr33 && roadWidthM !== null
+            ? `Triggers MR 33 (≥ 23 m or ≥ 10,000 m²), which requires ≥ 10.0 m continuous public road (current scenario: ${roadWidthM.toFixed(1)} m).`
+            : !setbackMeetsMr33
+              ? `Triggers MR 33 6.0 m setback on all sides (front=${groundMinFrontDistM.toFixed(2)} m, side/rear=${groundMinSideRearDistM.toFixed(2)} m).`
+              : 'Meets modeled MR 33 geometry under scenario assumptions, but continuous ≥ 10 m ROW, 6 m fire-truck loop, and EIA are unverified / out of v1 scope.',
       limitText: '< 23.0 m & < 10,000 m² (below-high-rise v1 scope)',
       actualText: `${totalHeightM.toFixed(2)} m, ${totalGfaSqm.toFixed(0)} m²`,
     });
@@ -240,29 +228,27 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     });
   }
 
-  // 4. Clause 50 Front Setback (separate check)
-  const clause50FrontSetbackM = computeClause50FrontSetbackM(roadWidthM);
+  // 4. Clause 50 Front Setback (separate check; shares roadSetupResolved)
+  const clause50FrontSetbackM = roadSetupResolved ? computeClause50FrontSetbackM(roadWidthM) : null;
   checks.push({
     id: 'clause-50-front',
     title: 'Road Front Setback (Clause 50)',
     clause: 'BMA Ord. 2544 Clause 50',
     status:
-      clause50FrontSetbackM === null || !roadAlignment.aligned
+      !roadSetupResolved || clause50FrontSetbackM === null
         ? 'NEEDS_VERIFICATION'
         : groundMinFrontDistM + 1e-3 >= clause50FrontSetbackM
           ? 'PASS'
           : 'FAIL',
     category: 'MODELED',
-    isAssumption: roadWidthM !== null && roadWidthM < 10.0,
+    isAssumption: roadSetupResolved && roadWidthM !== null && roadWidthM < 10.0,
     detail:
-      roadWidthM === null
-        ? 'Road width unknown — Clause 50 front setback cannot be verified.'
-        : !roadAlignment.aligned
-          ? roadAlignment.reason
-          : roadWidthM < 10.0
-            ? `Road < 10 m requires 6.0 m from centerline (${clause50FrontSetbackM?.toFixed(2)} m inside plot assuming symmetric road alignment and boundary meeting plot).`
-            : `10–20 m road requires 1/10 × road width (${clause50FrontSetbackM?.toFixed(2)} m) from near road boundary (distinct from optional 6 m design setbacks).`,
-    limitText: clause50FrontSetbackM !== null ? `≥ ${clause50FrontSetbackM.toFixed(2)} m` : 'Unknown ROW',
+      !roadSetupResolved
+        ? roadAssessment.reason
+        : roadWidthM !== null && roadWidthM < 10.0
+          ? `Road < 10 m requires 6.0 m from centerline (${clause50FrontSetbackM?.toFixed(2)} m inside plot assuming symmetric road alignment and boundary meeting plot).`
+          : `10–20 m road requires 1/10 × road width (${clause50FrontSetbackM?.toFixed(2)} m) from near road boundary (distinct from optional 6 m design setbacks).`,
+    limitText: clause50FrontSetbackM !== null ? `≥ ${clause50FrontSetbackM.toFixed(2)} m` : 'Unresolved road setup',
     actualText: `${groundMinFrontDistM.toFixed(2)} m`,
   });
 
@@ -298,38 +284,40 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     actualText: `${groundMinSideRearDistM.toFixed(2)} m`,
   });
 
-  // 7. Clause 49 2:1 Street Height Plane (separate check, floor top elevations!)
-  const allFloorsFit2to1 = floors.every((f) => f.fits2to1AtTopElevation);
+  // 7. Clause 49 2:1 Street Height Plane (separate check; shares roadSetupResolved!)
+  const allFloorsFit2to1 = floors.every((f) => f.fits2to1AtTopElevation !== false);
   const worstFloor = floors.reduce<FloorSpec | null>(
-    (worst, f) => (!f.fits2to1AtTopElevation && (!worst || f.topElevationM > worst.topElevationM) ? f : worst),
+    (worst, f) =>
+      f.fits2to1AtTopElevation === false && (!worst || f.topElevationM > worst.topElevationM)
+        ? f
+        : worst,
     null
   );
   const firstFloorFrontD = floors[0] ? minDistanceFromFrontLine(floors[0].footprintLocal, frontEdgeLine) : groundMinFrontDistM;
-  const frontPlaneCeilingM = roadWidthM !== null ? compute2to1HeightCeilingM(roadWidthM, firstFloorFrontD) : null;
+  const frontPlaneCeilingM =
+    roadSetupResolved && roadWidthM !== null
+      ? compute2to1HeightCeilingM(roadWidthM, firstFloorFrontD)
+      : null;
   checks.push({
     id: 'clause-49-height-plane',
     title: '2:1 Street Height Plane (Clause 49)',
     clause: 'BMA Ord. 2544 Clause 49',
-    status:
-      roadWidthM === null || !roadAlignment.aligned
-        ? 'NEEDS_VERIFICATION'
-        : allFloorsFit2to1
-          ? 'PASS'
-          : 'FAIL',
+    status: !roadSetupResolved
+      ? 'NEEDS_VERIFICATION'
+      : allFloorsFit2to1
+        ? 'PASS'
+        : 'FAIL',
     category: 'MODELED',
     isAssumption: true,
-    detail:
-      roadWidthM === null
-        ? 'Road width unknown — 2:1 street plane from opposite road boundary cannot be evaluated.'
-        : !roadAlignment.aligned
-          ? roadAlignment.reason
-          : allFloorsFit2to1
-            ? `Every floor top elevation clears 2 × (roadWidth + d) measured from opposite road boundary (simplified straight-road, assumed boundary alignment & flat datum).`
-            : `Floor ${worstFloor?.label} (top ${worstFloor?.topElevationM.toFixed(2)} m) exceeds 2:1 ceiling (${worstFloor?.max2to1AllowedAtFrontM.toFixed(2)} m at its front face).`,
+    detail: !roadSetupResolved
+      ? roadAssessment.reason
+      : allFloorsFit2to1
+        ? `Every floor top elevation clears 2 × (roadWidth + d) measured from opposite road boundary (simplified straight-road, assumed boundary alignment & flat datum).`
+        : `Floor ${worstFloor?.label} (top ${worstFloor?.topElevationM.toFixed(2)} m) exceeds 2:1 ceiling (${worstFloor?.max2to1AllowedAtFrontM?.toFixed(2) ?? '?'} m at its front face).`,
     limitText:
       frontPlaneCeilingM !== null && roadWidthM !== null
         ? `h(d) ≤ 2×(${roadWidthM.toFixed(1)} + d) (${frontPlaneCeilingM.toFixed(1)} m at d=${firstFloorFrontD.toFixed(1)} m)`
-        : 'Unknown ROW',
+        : 'Unresolved road setup',
     actualText: `Top ${totalHeightM.toFixed(2)} m`,
   });
 
@@ -379,13 +367,13 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     : 0;
   const clause53RatioOk = groundPerim > 0 && frontFacadeLengthM > groundPerim / 8.0;
   const clause53DistOk = groundMinFrontDistM <= 20.0;
-  const qualifiesClause53 = !roadUnresolved && clause53RatioOk && clause53DistOk;
+  const qualifiesClause53 = roadSetupResolved && clause53RatioOk && clause53DistOk;
 
   checks.push({
     id: 'clause-53-abutment',
     title: 'Public-Road Abutment Exemption (Clause 53)',
     clause: 'BMA Ord. 2544 Clause 53',
-    status: roadUnresolved ? 'NEEDS_VERIFICATION' : qualifiesClause53 ? 'PASS' : 'FAIL',
+    status: !roadSetupResolved ? 'NEEDS_VERIFICATION' : qualifiesClause53 ? 'PASS' : 'FAIL',
     category: 'MODELED',
     isAssumption: false,
     detail:
@@ -398,7 +386,7 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     id: 'clause-52-6-front-open-space',
     title: 'Front Open-Space Continuity (Clause 52(6))',
     clause: 'BMA Ord. 2544 Clause 52(6)',
-    status: roadUnresolved ? 'NEEDS_VERIFICATION' : qualifiesClause53 ? 'PASS' : 'NEEDS_VERIFICATION',
+    status: !roadSetupResolved ? 'NEEDS_VERIFICATION' : qualifiesClause53 ? 'PASS' : 'NEEDS_VERIFICATION',
     category: 'MODELED',
     isAssumption: false,
     detail: qualifiesClause53
@@ -429,24 +417,23 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     status: legalRowVerified ? 'PASS' : 'NEEDS_VERIFICATION',
     category: 'SITE_VERIFICATION',
     isAssumption: false,
-    detail:
-      !roadAlignment.aligned
-        ? roadAlignment.reason
-        : roadWidthMode === 'USER_SUPPLIED'
-          ? 'User-supplied ROW value is not independently verified against BMA Public Works road registry or surveyed โฉนด frontage.'
-          : roadUnresolved
-            ? 'Nearest public road or facing edge is unresolved — legal abutment and opposite road boundary must be verified.'
-            : cornerUnresolved
-              ? 'Corner / multi-frontage condition unresolved — simplified single-road 2:1 plane requires manual architectural check.'
-              : 'Demo road scenario (not a measured site fact). Verify legal ROW, continuous width to main road, and opposite boundary on site.',
+    detail: !roadSetupResolved
+      ? roadAssessment.reason
+      : roadWidthMode === 'USER_SUPPLIED'
+        ? 'User-supplied ROW value is not independently verified against BMA Public Works road registry or surveyed โฉนด frontage.'
+        : 'Demo road scenario (not a measured site fact). Verify legal ROW, continuous width to main road, and opposite boundary on site.',
   });
 
-  // Compute Modeled Status vs Overall Verdict separately!
+  // Compute Modeled Status vs Overall Verdict using the SAME roadSetupResolved state!
   const modeledChecks = checks.filter((c) => c.category === 'MODELED');
   const hasModeledFail = modeledChecks.some((c) => c.status === 'FAIL');
   const hasModeledNeedsVerif = modeledChecks.some((c) => c.status === 'NEEDS_VERIFICATION');
 
-  const modeledChecksStatus: 'PASS' | 'FAIL' = hasModeledFail ? 'FAIL' : 'PASS';
+  const modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION' = hasModeledFail
+    ? 'FAIL'
+    : hasModeledNeedsVerif
+      ? 'NEEDS_VERIFICATION'
+      : 'PASS';
 
   let overallVerdict: CheckStatus;
   if (zoneCheck.status === 'OUTSIDE') {
@@ -457,8 +444,7 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     hasModeledNeedsVerif ||
     zoneCheck.status === 'CROSS_BOUNDARY' ||
     zoneCheck.status === 'BORDERLINE' ||
-    roadUnresolved ||
-    cornerUnresolved ||
+    !roadSetupResolved ||
     checks.some((c) => c.category === 'SITE_VERIFICATION' && c.status === 'NEEDS_VERIFICATION')
   ) {
     overallVerdict = 'NEEDS_VERIFICATION';

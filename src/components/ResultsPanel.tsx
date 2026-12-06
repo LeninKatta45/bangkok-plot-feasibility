@@ -49,7 +49,13 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             <div className="mt-1">
               <StatusBadge
                 status={result.modeledChecksStatus}
-                label={result.modeledChecksStatus === 'PASS' ? 'FITS MODELED CHECKS' : 'MODELED CHECKS FAIL'}
+                label={
+                  result.modeledChecksStatus === 'PASS'
+                    ? 'FITS MODELED CHECKS'
+                    : result.modeledChecksStatus === 'FAIL'
+                      ? 'MODELED CHECKS FAIL'
+                      : 'MODELED: NEEDS VERIFICATION'
+                }
               />
             </div>
           </div>
@@ -82,15 +88,15 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             </strong>
           </span>
           <span>
-            Road Match:{' '}
-            <strong className={result.roadAlignment.aligned ? 'text-emerald-300' : 'text-amber-300'}>
-              {result.roadAlignment.aligned ? 'ALIGNED' : 'NEEDS VERIFICATION'}
+            Road Setup:{' '}
+            <strong className={result.roadAssessment.roadSetupResolved ? 'text-emerald-300' : 'text-amber-300'}>
+              {result.roadAssessment.roadSetupResolved ? 'ALIGNED (SCENARIO)' : 'NEEDS VERIFICATION'}
             </strong>
           </span>
         </div>
         <p className="mt-1 text-[11px] text-slate-400">{result.zoneCheck.detail}</p>
-        {!result.roadAlignment.aligned && (
-          <p className="mt-1 text-[11px] text-amber-300">{result.roadAlignment.reason}</p>
+        {!result.roadAssessment.roadSetupResolved && (
+          <p className="mt-1 text-[11px] text-amber-300">{result.roadAssessment.reason}</p>
         )}
       </div>
 
@@ -113,15 +119,15 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             2. Scenario 3D Envelope
           </div>
           <div className="mt-1 text-base font-bold text-sky-300">
-            {result.envelope.scenarioRoadWidthM === null
+            {!result.envelope.roadSetupResolved || result.envelope.scenarioRoadWidthM === null
               ? 'Unresolved'
               : `${result.envelope.maxEnvelopeSliceAreaSqm.toLocaleString(undefined, {
                   maximumFractionDigits: 0,
                 })} m²`}
           </div>
           <div className="mt-0.5 text-[10px] text-slate-400">
-            {result.envelope.scenarioRoadWidthM === null
-              ? 'Road width unknown'
+            {!result.envelope.roadSetupResolved || result.envelope.scenarioRoadWidthM === null
+              ? 'Road setup unresolved'
               : `2:1 sliceable cap (≤ ${result.envelope.v1HeightCapM} m V1 cap)`}
           </div>
         </div>
@@ -188,18 +194,18 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
                         {f.areaSqm.toFixed(1)}
                       </td>
                       <td className="py-1 text-right">
-                        {!f.fits2to1AtTopElevation ? (
+                        {f.fits2to1AtTopElevation === false ? (
                           <span className="text-rose-400">
-                            FAIL (&gt;{f.max2to1AllowedAtFrontM.toFixed(1)}m)
+                            FAIL (&gt;{f.max2to1AllowedAtFrontM?.toFixed(1)}m)
                           </span>
                         ) : !f.fitsSetbackAtFloor ? (
                           <span className="text-rose-400">Setback FAIL</span>
-                        ) : Number.isFinite(f.max2to1AllowedAtFrontM) ? (
+                        ) : f.fits2to1AtTopElevation === true && f.max2to1AllowedAtFrontM !== null ? (
                           <span className="text-emerald-400">
                             ≤ {f.max2to1AllowedAtFrontM.toFixed(1)}m
                           </span>
                         ) : (
-                          <span className="text-amber-300">Unverified</span>
+                          <span className="text-amber-300">Needs verification</span>
                         )}
                       </td>
                     </tr>

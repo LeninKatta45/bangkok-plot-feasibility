@@ -1,5 +1,12 @@
 import { ensureCCW, lonLatToLocal, pointToSegmentDistM } from './geometry';
-import type { LonLat, NamedRoadOption, Point2D, Ring2D, RoadEdgeAlignment } from './types';
+import type {
+  LonLat,
+  NamedRoadOption,
+  Point2D,
+  Ring2D,
+  RoadEdgeAlignment,
+  RoadSetupAssessment,
+} from './types';
 
 const MAX_PLAUSIBLE_ROAD_DIST_M = 28.0;
 const MIN_PARALLEL_ABS_DOT = 0.7;
@@ -125,5 +132,59 @@ export function evaluateRoadEdgeAlignment(
     aligned: true,
     minDistanceM: worstEdgeDist,
     reason: `Selected road "${selectedRoad.name}" aligns on the outward side of facing edge(s) (~${worstEdgeDist.toFixed(1)} m to OSM centerline; legal ROW still unverified).`,
+  };
+}
+
+/**
+ * Single shared road-setup assessment used consistently across the checklist,
+ * floor table, and 3D envelope.
+ */
+export function buildRoadSetupAssessment(
+  alignment: RoadEdgeAlignment,
+  roadWidthM: number | null,
+  facingEdgeIndices: number[],
+  cornerConditionUnresolved: boolean
+): RoadSetupAssessment {
+  const cornerUnresolved = cornerConditionUnresolved || facingEdgeIndices.length > 1;
+  if (roadWidthM === null) {
+    return {
+      roadSetupResolved: false,
+      roadWidthM: null,
+      aligned: alignment.aligned,
+      cornerUnresolved,
+      minDistanceM: alignment.minDistanceM,
+      reason: 'Road width is unknown/unverified — road-dependent setbacks, 2:1 height plane, and envelope cannot be resolved.',
+    };
+  }
+  if (!alignment.aligned) {
+    return {
+      roadSetupResolved: false,
+      roadWidthM,
+      aligned: false,
+      cornerUnresolved,
+      minDistanceM: alignment.minDistanceM,
+      reason: alignment.reason,
+    };
+  }
+  if (cornerUnresolved) {
+    return {
+      roadSetupResolved: false,
+      roadWidthM,
+      aligned: true,
+      cornerUnresolved: true,
+      minDistanceM: alignment.minDistanceM,
+      reason:
+        facingEdgeIndices.length > 1
+          ? 'Multiple facing plot edges selected (corner / multi-frontage) — simplified single-road 2:1 plane and setbacks require verification.'
+          : 'Corner / opposite road boundary marked unresolved — simplified single-road 2:1 plane and setbacks require verification.',
+    };
+  }
+  return {
+    roadSetupResolved: true,
+    roadWidthM,
+    aligned: true,
+    cornerUnresolved: false,
+    minDistanceM: alignment.minDistanceM,
+    reason: alignment.reason,
   };
 }

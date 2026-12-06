@@ -26,6 +26,15 @@ export interface RoadEdgeAlignment {
   reason: string;
 }
 
+export interface RoadSetupAssessment {
+  roadSetupResolved: boolean;
+  roadWidthM: number | null;
+  aligned: boolean;
+  cornerUnresolved: boolean;
+  minDistanceM: number | null;
+  reason: string;
+}
+
 export interface PlotInput {
   ringLonLat: LonLat[];
   facingEdgeIndices: number[];
@@ -81,8 +90,8 @@ export interface FloorSpec {
   areaSqm: number;
   footprintLocal: Polygon2D[];
   fitsSetbackAtFloor: boolean;
-  fits2to1AtTopElevation: boolean;
-  max2to1AllowedAtFrontM: number;
+  fits2to1AtTopElevation: boolean | null;
+  max2to1AllowedAtFrontM: number | null;
 }
 
 export interface ConceptDesign {
@@ -98,7 +107,7 @@ export interface ConceptDesign {
   clause50FrontSetbackM: number | null;
   clause55ClearSpaceM: number;
   clause54SideRearSetbackM: number;
-  modeledChecksStatus: 'PASS' | 'FAIL';
+  modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION';
   overallVerdict: CheckStatus;
   checks: RuleCheckItem[];
 }
@@ -115,6 +124,7 @@ export interface ZoneCheckResult {
 }
 
 export interface EnvelopeSummary {
+  roadSetupResolved: boolean;
   scenarioRoadWidthM: number | null;
   v1HeightCapM: number;
   modeledForHeightOver15M: boolean;
@@ -139,12 +149,13 @@ export interface FeasibilityResult {
   localPlotRing: Ring2D;
   zoneCheck: ZoneCheckResult;
   roadAlignment: RoadEdgeAlignment;
+  roadAssessment: RoadSetupAssessment;
   theoreticalFarCapSqm: number;
   envelope: EnvelopeSummary;
   concepts: ConceptDesign[];
   towerFixtureResult?: ConceptDesign;
   infeasibilityReason?: string;
-  modeledChecksStatus: 'PASS' | 'FAIL';
+  modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION';
   overallVerdict: CheckStatus;
   ruleSummary: RuleCheckItem[];
   v1Exclusions: string[];

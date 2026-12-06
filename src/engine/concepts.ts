@@ -25,11 +25,10 @@ import type {
   ConceptDesign,
   FloorSpec,
   MultiPolygon2D,
-  NamedRoadOption,
   Point2D,
   Polygon2D,
   Ring2D,
-  RoadEdgeAlignment,
+  RoadSetupAssessment,
   RoadWidthMode,
   ZoneCheckResult,
 } from './types';
@@ -102,11 +101,8 @@ function measureRearWalkwayWidthM(
 export interface GenerateConceptsInput {
   localPlotRing: Ring2D;
   facingEdgeIndices: number[];
-  selectedRoad: NamedRoadOption | null;
-  roadAlignment: RoadEdgeAlignment;
-  cornerConditionUnresolved: boolean;
+  roadAssessment: RoadSetupAssessment;
   roadWidthMode: RoadWidthMode;
-  roadWidthM: number | null;
   buildingType: BuildingType;
   zoneCheck: ZoneCheckResult;
   customConceptFrontSetbackOverrideM?: number;
@@ -123,7 +119,7 @@ function buildFloors(
   floorDefs: Array<{ label: string; use: string; heightM: number; polys: Polygon2D[] }>,
   setbackPolys: MultiPolygon2D,
   frontEdgeLine: [Point2D, Point2D] | null,
-  roadWidthM: number | null
+  roadAssessment: RoadSetupAssessment
 ): FloorSpec[] {
   let elev = 0;
   return floorDefs.map((def) => {
@@ -135,10 +131,11 @@ function buildFloors(
     const effectivePolys = clipped.length > 0 ? clipped : def.polys;
     const frontD = minDistanceFromFrontLine(effectivePolys, frontEdgeLine);
     const max2to1AllowedAtFrontM =
-      roadWidthM !== null ? compute2to1HeightCeilingM(roadWidthM, frontD) : Infinity;
+      roadAssessment.roadSetupResolved && roadAssessment.roadWidthM !== null
+        ? compute2to1HeightCeilingM(roadAssessment.roadWidthM, frontD)
+        : null;
     const fits2to1AtTopElevation =
-      roadWidthM === null ? true : topElevationM <= max2to1AllowedAtFrontM + 1e-3;
-    // Check whether unclipped footprint fits within setbackPolys
+      max2to1AllowedAtFrontM === null ? null : topElevationM <= max2to1AllowedAtFrontM + 1e-3;
     const unclippedArea = multiPolygonAreaSqm(def.polys);
     const fitsSetbackAtFloor =
       unclippedArea > 1e-2 && Math.abs(multiPolygonAreaSqm(clipped) - unclippedArea) <= 0.5;
@@ -162,11 +159,8 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
   const {
     localPlotRing,
     facingEdgeIndices,
-    selectedRoad,
-    roadAlignment,
-    cornerConditionUnresolved,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
     zoneCheck,
     customConceptFrontSetbackOverrideM,
   } = input;
@@ -176,7 +170,9 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
   const facingSet = new Set(facingEdgeIndices);
 
   const totalHeightM = 21.6; // F1 3.6 m + 6 x 3.0 m
-  const clause50Front = computeClause50FrontSetbackM(roadWidthM);
+  const clause50Front = roadAssessment.roadSetupResolved
+    ? computeClause50FrontSetbackM(roadAssessment.roadWidthM)
+    : null;
   const clause55 = computeClause55ClearSpaceM(totalHeightM); // 2.0 m (> 15 m)
   const clause54 = computeClause54OpeningSetbackM(totalHeightM); // 3.0 m (> 9 m)
 
@@ -278,7 +274,12 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
     open,
     open.map((_, idx) => (facingSet.has(idx) ? legalPlusAssumedFront : modeledSideRearSetback))
   );
-  const floors = buildFloors(floorDefs, legalSetbackPolys.length > 0 ? legalSetbackPolys : setbackPolys, frontEdgeLine, roadWidthM);
+  const floors = buildFloors(
+    floorDefs,
+    legalSetbackPolys.length > 0 ? legalSetbackPolys : setbackPolys,
+    frontEdgeLine,
+    roadAssessment
+  );
   // Keep actual placed footprint for area sum even if it violates legalSetbackPolys in an intentional rejection test
   if (customConceptFrontSetbackOverrideM !== undefined) {
     for (const f of floors) {
@@ -388,12 +389,8 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
-    roadAlignment,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
-    selectedRoad,
-    facingEdgeIndices,
-    cornerConditionUnresolved,
     buildingType: 'condo',
     totalHeightM,
     totalGfaSqm,
@@ -429,11 +426,8 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
   const {
     localPlotRing,
     facingEdgeIndices,
-    selectedRoad,
-    roadAlignment,
-    cornerConditionUnresolved,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
     zoneCheck,
   } = input;
 
@@ -442,7 +436,9 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
   const facingSet = new Set(facingEdgeIndices);
 
   const totalHeightM = 21.5; // F1 4.0 m + 5 x 3.5 m
-  const clause50Front = computeClause50FrontSetbackM(roadWidthM);
+  const clause50Front = roadAssessment.roadSetupResolved
+    ? computeClause50FrontSetbackM(roadAssessment.roadWidthM)
+    : null;
   const clause55 = computeClause55ClearSpaceM(totalHeightM); // 2.0 m
   const clause54 = computeClause54OpeningSetbackM(totalHeightM); // 3.0 m
 
@@ -491,7 +487,7 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
     { label: 'F6', use: 'Office Plate', heightM: 3.5, polys: groundFootprintPolys },
   ];
 
-  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadWidthM);
+  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadAssessment);
   const totalGfaSqm = floors.reduce((sum, f) => sum + f.areaSqm, 0);
   const plotAreaSqm = multiPolygonAreaSqm([[open]]);
 
@@ -552,12 +548,8 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
-    roadAlignment,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
-    selectedRoad,
-    facingEdgeIndices,
-    cornerConditionUnresolved,
     buildingType: 'office',
     totalHeightM,
     totalGfaSqm,
@@ -598,11 +590,8 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
   const {
     localPlotRing,
     facingEdgeIndices,
-    selectedRoad,
-    roadAlignment,
-    cornerConditionUnresolved,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
     buildingType,
     zoneCheck,
   } = input;
@@ -643,7 +632,7 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
     })),
   ];
   const totalHeightM = 4.0 + 14 * 3.1; // 47.4 m
-  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadWidthM);
+  const floors = buildFloors(floorDefs, setbackPolys, frontEdgeLine, roadAssessment);
   const totalGfaSqm = floors.reduce((sum, f) => sum + f.areaSqm, 0);
   const plotAreaSqm = multiPolygonAreaSqm([[open]]);
 
@@ -695,12 +684,8 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
-    roadAlignment,
+    roadAssessment,
     roadWidthMode,
-    roadWidthM,
-    selectedRoad,
-    facingEdgeIndices,
-    cornerConditionUnresolved,
     buildingType,
     totalHeightM,
     totalGfaSqm,
@@ -751,7 +736,10 @@ export function generateConcepts(input: GenerateConceptsInput): GenerateConcepts
     const open = ensureCCW(input.localPlotRing);
     const { origin, uDir, vDir } = getLocalFrameFromFrontEdge(open, input.facingEdgeIndices);
     const facingSet = new Set(input.facingEdgeIndices);
-    const clause50Front = computeClause50FrontSetbackM(input.roadWidthM) ?? 1.0;
+    const clause50Front =
+      (input.roadAssessment.roadSetupResolved
+        ? computeClause50FrontSetbackM(input.roadAssessment.roadWidthM)
+        : null) ?? 1.0;
     const setbackPolys = insetPolygonByEdgeSetbacks(
       open,
       open.map((_, idx) => (facingSet.has(idx) ? Math.max(clause50Front, 2.0) : 3.0))

@@ -12,20 +12,21 @@ import {
   computeClause55ClearSpaceM,
   V1_BELOW_HIGH_RISE_CAP_M,
 } from './rules';
-import type { EnvelopeSummary, Point2D, Polygon2D, Ring2D } from './types';
+import type { EnvelopeSummary, Point2D, Polygon2D, Ring2D, RoadSetupAssessment } from './types';
 
 export function buildEnvelopeSummary(
   localPlotRing: Ring2D,
   facingEdgeIndices: number[],
-  roadWidthM: number | null,
+  roadAssessment: RoadSetupAssessment,
   targetConceptHeightM: number = V1_BELOW_HIGH_RISE_CAP_M
 ): EnvelopeSummary {
   const open = ensureCCW(localPlotRing);
   const { origin, vDir, frontEdgeLine } = getLocalFrameFromFrontEdge(open, facingEdgeIndices);
   const facingSet = new Set(facingEdgeIndices);
 
+  const effectiveRoadWidthM = roadAssessment.roadSetupResolved ? roadAssessment.roadWidthM : null;
   const modeledForHeightOver15M = targetConceptHeightM > 15.0;
-  const clause50Front = computeClause50FrontSetbackM(roadWidthM);
+  const clause50Front = computeClause50FrontSetbackM(effectiveRoadWidthM);
   const clause55 = computeClause55ClearSpaceM(targetConceptHeightM);
   const clause54 = computeClause54OpeningSetbackM(targetConceptHeightM);
 
@@ -36,17 +37,19 @@ export function buildEnvelopeSummary(
   const edgeSetbacks = open.map((_, idx) =>
     facingSet.has(idx) ? governingFrontSetbackM : sideRearSetbackM
   );
-  const setbackPolygons = insetPolygonByEdgeSetbacks(open, edgeSetbacks);
+  const setbackPolygons = roadAssessment.roadSetupResolved
+    ? insetPolygonByEdgeSetbacks(open, edgeSetbacks)
+    : [];
   const ceilingCapM = modeledForHeightOver15M ? V1_BELOW_HIGH_RISE_CAP_M : 15.0;
 
   let maxEnvelopeVolumeM3 = 0;
   let maxEnvelopeSliceAreaSqm = 0;
 
-  if (roadWidthM !== null && setbackPolygons.length > 0) {
+  if (effectiveRoadWidthM !== null && setbackPolygons.length > 0) {
     const dh = 0.5;
     for (let z = dh; z <= ceilingCapM + 1e-6; z += dh) {
       const zMid = Math.min(z, ceilingCapM);
-      const dReq = Math.max(0, zMid / 2.0 - roadWidthM);
+      const dReq = Math.max(0, zMid / 2.0 - effectiveRoadWidthM);
       const clipped = clipMultiPolygonToDistanceBand(setbackPolygons, origin, vDir, dReq, 5000);
       maxEnvelopeVolumeM3 += multiPolygonAreaSqm(clipped) * dh;
     }
@@ -55,14 +58,15 @@ export function buildEnvelopeSummary(
       ? [3.6, 6.6, 9.6, 12.6, 15.6, 18.6, 21.6]
       : [3.6, 6.6, 9.6, 12.6];
     for (const zTop of sliceTops) {
-      const dReq = Math.max(0, zTop / 2.0 - roadWidthM);
+      const dReq = Math.max(0, zTop / 2.0 - effectiveRoadWidthM);
       const clipped = clipMultiPolygonToDistanceBand(setbackPolygons, origin, vDir, dReq, 5000);
       maxEnvelopeSliceAreaSqm += multiPolygonAreaSqm(clipped);
     }
   }
 
   return {
-    scenarioRoadWidthM: roadWidthM,
+    roadSetupResolved: roadAssessment.roadSetupResolved,
+    scenarioRoadWidthM: effectiveRoadWidthM,
     v1HeightCapM: ceilingCapM,
     modeledForHeightOver15M,
     clause50FrontSetbackM: clause50Front,
