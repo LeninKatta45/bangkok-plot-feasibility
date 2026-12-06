@@ -224,9 +224,9 @@ export function MapPlotEditor({
   }, [ringLonLat]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-lg border border-slate-800">
+    <div className="relative h-full w-full overflow-hidden rounded-md border border-[#2b2b30]">
       <div ref={containerRef} className="h-full w-full" />
-      <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-wrap gap-1.5 rounded bg-slate-950/85 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur">
+      <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-wrap gap-2 rounded border border-[#2b2b30] bg-[#141416]/90 px-2.5 py-1.5 text-[11px] text-zinc-200 backdrop-blur">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-sm bg-amber-400" /> Facing Edge
         </span>

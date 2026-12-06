@@ -94,18 +94,19 @@ export function App() {
   }, [draftPoints]);
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="flex h-screen flex-col bg-[#111113] text-zinc-100">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b2b30] bg-[#161619] px-4 py-2.5">
         <div>
-          <h1 className="text-sm font-bold tracking-tight text-white sm:text-base">
-            Bangkok Zone <span className="text-amber-400">ย.10-8</span> Plot Feasibility Tool (V1)
+          <h1 className="text-sm font-semibold tracking-tight text-zinc-100 sm:text-base">
+            Bangkok Zone <span className="font-bold text-zinc-50">ย.10-8</span> Plot Feasibility Tool (V1)
           </h1>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-zinc-400">
             Pre-architect feasibility explorer · Below-high-rise (&lt; 23 m / &lt; 10,000 m²) modeled scope · Not a BMA permit determination
           </p>
         </div>
-        <div className="rounded bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-300 ring-1 ring-amber-500/30">
+        <div className="flex items-center gap-1.5 rounded border border-[#34343b] bg-[#1c1c20] px-2.5 py-1 text-[11px] text-zinc-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
           Demo Plot &amp; 10 m / 8 m ROW are illustrative scenarios — verify survey &amp; road registry
         </div>
       </header>

@@ -50,19 +50,22 @@ export function ControlPanel({
   const facingSet = new Set(facingEdgeIndices);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/75 p-2.5 text-xs">
+    <div className="flex flex-col gap-2 rounded-md border border-[#2b2b30] bg-[#161619] p-2.5 text-xs">
       {/* Row 1: Plot Preset + Draw + Building Type */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="plot-preset" className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-slate-300">
-              <MapPin className="h-3 w-3 text-emerald-400" /> Plot
+            <label
+              htmlFor="plot-preset"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400"
+            >
+              <MapPin className="h-3 w-3 text-zinc-400" /> Plot
             </label>
             {!isDrawing ? (
               <button
                 type="button"
                 onClick={onStartDraw}
-                className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-sky-300 ring-1 ring-slate-700 hover:bg-slate-700"
+                className="inline-flex items-center gap-1 rounded border border-[#34343b] bg-[#1c1c20] px-1.5 py-0.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 hover:bg-[#242429]"
               >
                 <Pencil className="h-2.5 w-2.5" /> Draw
               </button>
@@ -72,14 +75,14 @@ export function ControlPanel({
                   type="button"
                   onClick={onFinishDraw}
                   disabled={draftPointCount < 3}
-                  className="rounded bg-emerald-600 px-1.5 py-0.5 text-[11px] font-medium text-white disabled:opacity-40"
+                  className="rounded border border-zinc-400 bg-[#27272c] px-1.5 py-0.5 text-[11px] font-medium text-zinc-100 disabled:opacity-40"
                 >
                   Done ({draftPointCount})
                 </button>
                 <button
                   type="button"
                   onClick={onCancelDraw}
-                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300"
+                  className="rounded border border-[#34343b] bg-[#1c1c20] px-1.5 py-0.5 text-[11px] text-zinc-300"
                 >
                   Cancel
                 </button>
@@ -90,7 +93,7 @@ export function ControlPanel({
             id="plot-preset"
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
-            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100"
+            className="w-full rounded border border-[#323239] bg-[#101012] px-2 py-1 text-xs text-zinc-100"
           >
             {PLOT_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -102,17 +105,17 @@ export function ControlPanel({
         </div>
 
         <div>
-          <div className="mb-1 font-semibold uppercase tracking-wide text-slate-300">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
             Building Type
           </div>
           <div className="grid grid-cols-2 gap-1">
             <button
               type="button"
               onClick={() => onChangeBuildingType('condo')}
-              className={`rounded px-2 py-1 font-medium ring-1 transition ${
+              className={`rounded border px-2 py-1 font-medium transition ${
                 buildingType === 'condo'
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-500/60'
-                  : 'bg-slate-950 text-slate-400 ring-slate-800 hover:text-slate-200'
+                  ? 'border-zinc-400 bg-[#27272c] text-zinc-50'
+                  : 'border-[#2c2c33] bg-[#111113] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
               }`}
             >
               Condo
@@ -120,10 +123,10 @@ export function ControlPanel({
             <button
               type="button"
               onClick={() => onChangeBuildingType('office')}
-              className={`rounded px-2 py-1 font-medium ring-1 transition ${
+              className={`rounded border px-2 py-1 font-medium transition ${
                 buildingType === 'office'
-                  ? 'bg-sky-500/20 text-sky-200 ring-sky-500/60'
-                  : 'bg-slate-950 text-slate-400 ring-slate-800 hover:text-slate-200'
+                  ? 'border-zinc-400 bg-[#27272c] text-zinc-50'
+                  : 'border-[#2c2c33] bg-[#111113] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
               }`}
             >
               Small Office
@@ -133,23 +136,26 @@ export function ControlPanel({
       </div>
 
       {isDrawing && (
-        <p className="text-[11px] text-sky-300">
+        <p className="text-[11px] text-zinc-300">
           Click on the map above to place vertices (concave supported), then click Done.
         </p>
       )}
 
       {/* Row 2: Named Mapped Road & Facing Edges */}
-      <div className="border-t border-slate-800 pt-2">
+      <div className="border-t border-[#26262b] pt-2">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <label htmlFor="mapped-road" className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-slate-300">
-            <Route className="h-3 w-3 text-sky-400" /> Mapped Road &amp; Facing Edge
+          <label
+            htmlFor="mapped-road"
+            className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400"
+          >
+            <Route className="h-3 w-3 text-zinc-400" /> Mapped Road &amp; Facing Edge
           </label>
-          <label className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+          <label className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
             <input
               type="checkbox"
               checked={cornerConditionUnresolved}
               onChange={(e) => onToggleCornerUnresolved(e.target.checked)}
-              className="rounded border-slate-700 bg-slate-950"
+              className="rounded border-[#34343b] bg-[#101012] accent-zinc-400"
             />
             Corner unresolved
           </label>
@@ -159,7 +165,7 @@ export function ControlPanel({
             id="mapped-road"
             value={selectedRoadId ?? 'UNRESOLVED'}
             onChange={(e) => onSelectRoad(e.target.value)}
-            className="min-w-[160px] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100"
+            className="min-w-[160px] flex-1 rounded border border-[#323239] bg-[#101012] px-2 py-1 text-xs text-zinc-100"
           >
             {NAMED_MAPPED_ROADS.map((road) => (
               <option key={road.id} value={road.id}>
@@ -173,10 +179,10 @@ export function ControlPanel({
                 key={idx}
                 type="button"
                 onClick={() => onToggleFacingEdge(idx)}
-                className={`rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 transition ${
+                className={`rounded border px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition ${
                   facingSet.has(idx)
-                    ? 'bg-amber-500/20 text-amber-300 ring-amber-500/60'
-                    : 'bg-slate-950 text-slate-400 ring-slate-800 hover:text-slate-200'
+                    ? 'border-zinc-300 bg-[#27272c] text-zinc-50'
+                    : 'border-[#2c2c33] bg-[#111113] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
                 }`}
               >
                 #{idx + 1}
@@ -187,9 +193,9 @@ export function ControlPanel({
       </div>
 
       {/* Row 3: Road Width Scenario / Input */}
-      <div className="border-t border-slate-800 pt-2">
-        <div className="mb-1 flex items-center gap-1 font-semibold uppercase tracking-wide text-slate-300">
-          <Ruler className="h-3 w-3 text-amber-400" /> Road Width Scenario (Legal ROW Unverified)
+      <div className="border-t border-[#26262b] pt-2">
+        <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <Ruler className="h-3 w-3 text-zinc-400" /> Road Width Scenario (Legal ROW Unverified)
         </div>
         <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
           {(
@@ -204,10 +210,10 @@ export function ControlPanel({
               key={opt.id}
               type="button"
               onClick={() => onChangeRoadWidthMode(opt.id)}
-              className={`rounded px-2 py-1 text-center font-medium ring-1 transition ${
+              className={`rounded border px-2 py-1 text-center font-medium transition ${
                 roadWidthMode === opt.id
-                  ? 'bg-amber-500/15 text-amber-200 ring-amber-500/60'
-                  : 'bg-slate-950 text-slate-400 ring-slate-800 hover:text-slate-200'
+                  ? 'border-zinc-400 bg-[#27272c] text-zinc-50'
+                  : 'border-[#2c2c33] bg-[#111113] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
               }`}
             >
               {opt.label}
@@ -216,7 +222,7 @@ export function ControlPanel({
         </div>
         {roadWidthMode === 'USER_SUPPLIED' && (
           <div className="mt-1.5 flex items-center gap-2">
-            <label htmlFor="user-row-input" className="text-[11px] text-slate-400">
+            <label htmlFor="user-row-input" className="text-[11px] text-zinc-400">
               ROW (m):
             </label>
             <input
@@ -227,9 +233,9 @@ export function ControlPanel({
               step={0.5}
               value={userSuppliedRowM}
               onChange={(e) => onChangeUserRowM(Number(e.target.value) || 0)}
-              className="w-20 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs text-slate-100"
+              className="w-20 rounded border border-[#323239] bg-[#101012] px-2 py-0.5 text-xs tabular-nums text-zinc-100"
             />
-            <span className="text-[11px] text-amber-300">User-supplied (unverified)</span>
+            <span className="text-[11px] text-amber-400">User-supplied (unverified)</span>
           </div>
         )}
       </div>
