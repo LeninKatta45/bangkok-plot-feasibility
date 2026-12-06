@@ -43,17 +43,26 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(res.theoreticalFarCapSqm).toBeCloseTo(res.plotAreaSqm * 8, 1);
     // 2. Scenario 3D envelope sliceable capacity (< 23 m V1 cap) < Theoretical FAR
     expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeGreaterThan(4000);
-    expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(res.theoreticalFarCapSqm);
+    expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(res.theoreticalFarCapSqm!);
 
     expect(res.envelope.modeledForHeightOver15M).toBe(true);
     expect(res.envelope.governingFrontSetbackM).toBeCloseTo(2.0, 4);
 
-    // 3. Generated 7F Courtyard Condo GFA equals exact sum of floor plates
-    expect(res.concepts.length).toBe(1);
+    // 3. Generated 2 distinct Condo concepts: 7F Courtyard (21.6 m) + 4F Twin Garden Pavilions (12.6 m)
+    expect(res.concepts.length).toBe(2);
     const condo = res.concepts[0];
+    const pavilion = res.concepts[1];
     const sumFloors = condo.floors.reduce((s, f) => s + f.areaSqm, 0);
     expect(condo.totalGfaSqm).toBeCloseTo(sumFloors, 4);
     expect(condo.totalHeightM).toBeCloseTo(21.6, 2);
+
+    expect(pavilion.id).toBe('condo-4f-pavilion');
+    expect(pavilion.totalHeightM).toBeCloseTo(12.6, 2);
+    expect(pavilion.governingFrontSetbackM).toBeCloseTo(1.0, 4); // <= 15 m => Clause 55 = 1.0 m
+    expect(pavilion.floors[0].footprintLocal.length).toBe(2); // twin split wings
+    expect(pavilion.modeledChecksStatus).toBe('PASS');
+    expect(res.shortEnvelope.governingFrontSetbackM).toBeCloseTo(1.0, 4);
+    expect(res.shortEnvelope.v1HeightCapM).toBe(15.0);
 
     // Separate modeled status vs unverified site verdict
     expect(condo.modeledChecksStatus).toBe('PASS');
@@ -126,6 +135,10 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(f7_8.fits2to1AtTopElevation).toBe(false);
     expect(res8.concepts[0].checks.find((c) => c.id === 'clause-49-height-plane')?.status).toBe('FAIL');
     expect(res8.concepts[0].modeledChecksStatus).toBe('FAIL');
+
+    // Concept 2 (4F Garden Pavilion, 12.6 m) PASSES 2:1 even on 8 m road!
+    expect(res8.concepts[1].modeledChecksStatus).toBe('PASS');
+    expect(res8.concepts[1].checks.find((c) => c.id === 'clause-49-height-plane')?.status).toBe('PASS');
   });
 
   it('4. Evaluates canopy-over-driveway overlap without double subtraction and excludes <1 m slivers', () => {
@@ -170,7 +183,7 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(lRes.isValidPolygon).toBe(true);
     expect(lRes.zoneCheck.status).toBe('INSIDE');
     expect(lRes.envelope.setbackPolygons[0][0].length).toBeGreaterThanOrEqual(6);
-    expect(lRes.concepts.length).toBe(1);
+    expect(lRes.concepts.length).toBe(2);
 
     // Verify courtyard hole on demo rectangle survives earcut triangulation
     const demoRes = evaluatePlotFeasibility({
@@ -278,7 +291,12 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
       buildingType: 'condo',
     });
     expect(outRes.zoneCheck.status).toBe('OUTSIDE');
+    expect(outRes.modeledChecksStatus).toBe('OUT_OF_V1_SCOPE');
     expect(outRes.overallVerdict).toBe('OUT_OF_V1_SCOPE');
+    expect(outRes.theoreticalFarCapSqm).toBeNull();
+    expect(outRes.envelope.setbackPolygons.length).toBe(0);
+    expect(outRes.envelope.maxEnvelopeSliceAreaSqm).toBe(0);
+    expect(outRes.concepts.length).toBe(0);
   });
 
   it('7. Narrow plot fails templates gracefully with the exact assumptions message', () => {
@@ -326,6 +344,14 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
       buildingType: 'office',
     });
     const office = officeRes.concepts[0];
+    const studioOffice = officeRes.concepts[1];
+    expect(officeRes.concepts.length).toBe(2);
+    expect(office.id).toBe('office-6f-boutique');
+    expect(office.modeledChecksStatus).toBe('PASS');
+    expect(studioOffice.id).toBe('office-4f-courtyard');
+    expect(studioOffice.totalHeightM).toBeCloseTo(14.5, 2);
+    expect(studioOffice.governingFrontSetbackM).toBeCloseTo(1.0, 4);
+    expect(studioOffice.modeledChecksStatus).toBe('PASS');
     expect(office.openSpace.bmaRequiredOpenSpaceSqm).toBeCloseTo(officeRes.plotAreaSqm * 0.1, 1);
     expect(office.openSpace.osrRequiredOpenSpaceSqm).toBeGreaterThan(
       office.openSpace.bmaRequiredOpenSpaceSqm
@@ -342,6 +368,10 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     const condo = backToCondoRes.concepts[0];
     expect(condo.openSpace.bmaRequiredOpenSpaceSqm).toBeCloseTo(backToCondoRes.plotAreaSqm * 0.3, 1);
     expect(condo.checks.some((c) => c.id === 'clause-52-7-rear-walkway')).toBe(false);
+    // Office 6-level reference slice sum differs from Condo 7-level reference slice sum
+    expect(officeRes.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(
+      backToCondoRes.envelope.maxEnvelopeSliceAreaSqm
+    );
 
     // 15F Tower fixture computed dynamically (FAILS on 8 m road, NEEDS_VERIFICATION or FAIL on 10 m demo)
     const tower8 = evaluatePlotFeasibility({

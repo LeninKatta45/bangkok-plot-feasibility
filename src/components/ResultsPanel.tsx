@@ -5,6 +5,7 @@ import type { CheckStatus, ConceptDesign, FeasibilityResult } from '../engine/ty
 interface ResultsPanelProps {
   result: FeasibilityResult;
   activeConcept: ConceptDesign | null;
+  onSelectConcept: (conceptId: string) => void;
 }
 
 function StatusBadge({ status, label }: { status: CheckStatus; label?: string }) {
@@ -26,8 +27,19 @@ function StatusBadge({ status, label }: { status: CheckStatus; label?: string })
   );
 }
 
-export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
+export function ResultsPanel({ result, activeConcept, onSelectConcept }: ResultsPanelProps) {
   const [showAssumptions, setShowAssumptions] = useState(false);
+
+  const activeEnvelope =
+    activeConcept && activeConcept.totalHeightM <= 15.0 ? result.shortEnvelope : result.envelope;
+  const isOutOfScope = result.overallVerdict === 'OUT_OF_V1_SCOPE';
+  const activeModeledStatus = isOutOfScope
+    ? 'OUT_OF_V1_SCOPE'
+    : activeConcept?.modeledChecksStatus ?? result.modeledChecksStatus;
+  const activeOverallVerdict = isOutOfScope
+    ? 'OUT_OF_V1_SCOPE'
+    : activeConcept?.overallVerdict ?? result.overallVerdict;
+  const activeChecks = activeConcept?.checks ?? result.ruleSummary;
 
   return (
     <div className="flex flex-col gap-3 text-xs">
@@ -48,13 +60,15 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             </div>
             <div className="mt-1">
               <StatusBadge
-                status={result.modeledChecksStatus}
+                status={activeModeledStatus}
                 label={
-                  result.modeledChecksStatus === 'PASS'
-                    ? 'FITS MODELED CHECKS'
-                    : result.modeledChecksStatus === 'FAIL'
-                      ? 'MODELED CHECKS FAIL'
-                      : 'MODELED: NEEDS VERIFICATION'
+                  activeModeledStatus === 'OUT_OF_V1_SCOPE'
+                    ? 'OUT OF SCOPE'
+                    : activeModeledStatus === 'PASS'
+                      ? 'FITS MODELED CHECKS'
+                      : activeModeledStatus === 'FAIL'
+                        ? 'MODELED CHECKS FAIL'
+                        : 'MODELED: NEEDS VERIFICATION'
                 }
               />
             </div>
@@ -64,7 +78,10 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
               Overall Site Verdict
             </div>
             <div className="mt-1">
-              <StatusBadge status={result.overallVerdict} />
+              <StatusBadge
+                status={activeOverallVerdict}
+                label={activeOverallVerdict === 'OUT_OF_V1_SCOPE' ? 'OUT OF SCOPE' : undefined}
+              />
             </div>
           </div>
         </div>
@@ -100,14 +117,71 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
         )}
       </div>
 
+      {/* Out-of-scope banner suppresses zone-specific FAR, envelope, and concept cards */}
+      {isOutOfScope && result.isValidPolygon && (
+        <div className="rounded-lg border border-purple-500/40 bg-purple-950/30 p-3 text-purple-200">
+          <div className="font-semibold">Outside Supported Zone ย.10-8 (Out of V1 Scope)</div>
+          <p className="mt-1 text-[11px] text-purple-200/90">
+            This plot lies outside the approximate ย.10-8 boundary. The plot outline stays visible on the map and 3D ground plane, while ย.10-8 FAR, setback envelope, and concept designs are suppressed.
+          </p>
+        </div>
+      )}
+
+      {/* Concept Comparison Cards */}
+      {!isOutOfScope && result.concepts.length > 0 && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {result.concepts.map((concept) => {
+            const isSelected = activeConcept?.id === concept.id;
+            return (
+              <button
+                key={concept.id}
+                type="button"
+                onClick={() => onSelectConcept(concept.id)}
+                className={`rounded-lg border p-2.5 text-left transition ${
+                  isSelected
+                    ? 'border-sky-500/80 bg-sky-950/30 ring-1 ring-sky-500/40'
+                    : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1.5">
+                  <div className="font-semibold text-slate-100">{concept.name}</div>
+                  <StatusBadge
+                    status={concept.modeledChecksStatus}
+                    label={
+                      concept.modeledChecksStatus === 'PASS'
+                        ? 'Modeled OK'
+                        : concept.modeledChecksStatus === 'FAIL'
+                          ? 'Modeled Fail'
+                          : 'Needs Verif.'
+                    }
+                  />
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">{concept.typology}</div>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-200">
+                  <span>
+                    <strong>{concept.totalGfaSqm.toFixed(0)} m²</strong> (FAR {concept.achievedFar.toFixed(2)})
+                  </span>
+                  <span>
+                    {concept.floors.length}F · {concept.totalHeightM.toFixed(1)} m
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Three Strictly Separated Capacity Outputs */}
+      {!isOutOfScope && result.isValidPolygon && (
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
           <div className="text-[10px] uppercase tracking-wide text-slate-400">
             1. Theoretical FAR (8:1)
           </div>
           <div className="mt-1 text-base font-bold text-slate-100">
-            {result.theoreticalFarCapSqm.toLocaleString(undefined, { maximumFractionDigits: 0 })} m²
+            {result.theoreticalFarCapSqm !== null
+              ? `${result.theoreticalFarCapSqm.toLocaleString(undefined, { maximumFractionDigits: 0 })} m²`
+              : '—'}
           </div>
           <div className="mt-0.5 text-[10px] text-slate-400">
             Numeric ceiling only (FAR does not define building shape)
@@ -119,16 +193,16 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             2. Scenario 3D Envelope
           </div>
           <div className="mt-1 text-base font-bold text-sky-300">
-            {!result.envelope.roadSetupResolved || result.envelope.scenarioRoadWidthM === null
+            {!activeEnvelope.roadSetupResolved || activeEnvelope.scenarioRoadWidthM === null
               ? 'Unresolved'
-              : `${result.envelope.maxEnvelopeSliceAreaSqm.toLocaleString(undefined, {
+              : `${activeEnvelope.maxEnvelopeSliceAreaSqm.toLocaleString(undefined, {
                   maximumFractionDigits: 0,
                 })} m²`}
           </div>
           <div className="mt-0.5 text-[10px] text-slate-400">
-            {!result.envelope.roadSetupResolved || result.envelope.scenarioRoadWidthM === null
+            {!activeEnvelope.roadSetupResolved || activeEnvelope.scenarioRoadWidthM === null
               ? 'Road setup unresolved'
-              : `2:1 sliceable cap (≤ ${result.envelope.v1HeightCapM} m V1 cap)`}
+              : `Ref. floor-plate sum (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ ${activeEnvelope.v1HeightCapM} m)`}
           </div>
         </div>
 
@@ -150,6 +224,7 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
           </div>
         </div>
       </div>
+      )}
 
       {/* Infeasibility Message */}
       {result.infeasibilityReason && (
@@ -267,11 +342,11 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
       )}
 
       {/* Checklist */}
-      {result.ruleSummary.length > 0 && (
+      {activeChecks.length > 0 && (
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
           <div className="mb-2 font-semibold text-slate-200">Rule &amp; Verification Checklist</div>
           <div className="flex flex-col gap-2">
-            {result.ruleSummary.map((item) => (
+            {activeChecks.map((item) => (
               <div
                 key={item.id}
                 className="rounded border border-slate-800/90 bg-slate-950/70 p-2"
@@ -325,14 +400,14 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             <div>
               <div className="font-semibold text-slate-200">Envelope &amp; Geometry Assumptions</div>
               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-400">
-                {result.envelope.simplifiedPlaneAssumptions.map((a, i) => (
+                {activeEnvelope.simplifiedPlaneAssumptions.map((a, i) => (
                   <li key={i}>{a}</li>
                 ))}
                 <li>1.0 m minimum planting-strip width is a modeling assumption, not a statutory rule.</li>
               </ul>
             </div>
             <div className="text-[10px] text-slate-400">
-              Spatial Context: &copy; OpenStreetMap contributors (ODbL-1.0, retrieved 2026-12-06, bbox 100.5820–100.5850°E / 13.7273–13.7297°N). Basemap tiles require network connectivity.
+              Spatial Context: &copy; OpenStreetMap contributors (ODbL-1.0, retrieved 2026-12-06, bbox 100.5805–100.5865°E / 13.7262–13.7308°N, 279 buildings / 97 road ways). Basemap tiles require network connectivity.
             </div>
           </div>
         )}

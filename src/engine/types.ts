@@ -150,12 +150,13 @@ export interface FeasibilityResult {
   zoneCheck: ZoneCheckResult;
   roadAlignment: RoadEdgeAlignment;
   roadAssessment: RoadSetupAssessment;
-  theoreticalFarCapSqm: number;
+  theoreticalFarCapSqm: number | null;
   envelope: EnvelopeSummary;
+  shortEnvelope: EnvelopeSummary;
   concepts: ConceptDesign[];
   towerFixtureResult?: ConceptDesign;
   infeasibilityReason?: string;
-  modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION';
+  modeledChecksStatus: 'PASS' | 'FAIL' | 'NEEDS_VERIFICATION' | 'OUT_OF_V1_SCOPE';
   overallVerdict: CheckStatus;
   ruleSummary: RuleCheckItem[];
   v1Exclusions: string[];

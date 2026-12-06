@@ -23,6 +23,7 @@ export function App() {
   const [roadWidthMode, setRoadWidthMode] = useState<RoadWidthMode>('DEMO_10M');
   const [userSuppliedRowM, setUserSuppliedRowM] = useState<number>(10);
   const [buildingType, setBuildingType] = useState<BuildingType>('condo');
+  const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
 
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
   const [draftPoints, setDraftPoints] = useState<LonLat[]>([]);
@@ -49,7 +50,8 @@ export function App() {
     ]
   );
 
-  const activeConcept = result.concepts[0] ?? null;
+  const activeConcept =
+    result.concepts.find((c) => c.id === selectedConceptId) ?? result.concepts[0] ?? null;
   const edgeCount = stripClosingPoint(ringLonLat).length;
 
   const handleSelectPreset = useCallback((presetId: string) => {
@@ -162,7 +164,11 @@ export function App() {
 
         {/* Right: Results, Floors & Checklist */}
         <section className="min-h-0 overflow-y-auto pr-1 lg:col-span-4">
-          <ResultsPanel result={result} activeConcept={activeConcept} />
+          <ResultsPanel
+            result={result}
+            activeConcept={activeConcept}
+            onSelectConcept={setSelectedConceptId}
+          />
         </section>
       </main>
     </div>

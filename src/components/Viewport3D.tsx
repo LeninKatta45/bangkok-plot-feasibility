@@ -164,17 +164,80 @@ function createVariableTopPrism(
   return group;
 }
 
+interface ContextBuildingInfo {
+  osmWayId: number;
+  name: string;
+  provenance: 'OSM-tagged height' | 'Estimated from OSM levels' | 'Modeled fallback (unmeasured)';
+  heightM: number;
+  detail: string;
+}
+
+function createTextSprite(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.fillRect(0, 8, 384, 48);
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.7)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 9, 382, 46);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 192, 32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(22, 3.6, 1);
+  return sprite;
+}
+
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) {
+      obj.geometry.dispose();
+    }
+    if ('material' in obj && obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m instanceof THREE.Material) {
+          const maybeMap = (m as THREE.Material & { map?: THREE.Texture | null }).map;
+          if (maybeMap) maybeMap.dispose();
+          m.dispose();
+        }
+      }
+    }
+  });
+}
+
+function clearAndDisposeGroup(group: THREE.Group): void {
+  while (group.children.length > 0) {
+    const child = group.children.pop()!;
+    group.remove(child);
+    disposeObject3D(child);
+  }
+}
+
 export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const contextGroupRef = useRef<THREE.Group | null>(null);
+  const plotGroupRef = useRef<THREE.Group | null>(null);
+  const contextMeshesRef = useRef<THREE.Mesh[]>([]);
 
   const [showEnvelope, setShowEnvelope] = useState(true);
   const [showConcept, setShowConcept] = useState(true);
   const [showGroundLayers, setShowGroundLayers] = useState(true);
   const [showContext, setShowContext] = useState(true);
+  const [inspectedContext, setInspectedContext] = useState<ContextBuildingInfo | null>(null);
+
+  const activeEnvelope =
+    activeConcept && activeConcept.totalHeightM <= 15.0 ? result.shortEnvelope : result.envelope;
 
   useEffect(() => {
     const el = mountRef.current;
@@ -210,13 +273,16 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     ground.position.y = -0.05;
     scene.add(ground);
 
-    const dynamicGroup = new THREE.Group();
-    scene.add(dynamicGroup);
+    const contextGroup = new THREE.Group();
+    const plotGroup = new THREE.Group();
+    scene.add(contextGroup);
+    scene.add(plotGroup);
 
     sceneRef.current = scene;
     cameraRef.current = camera;
     controlsRef.current = controls;
-    dynamicGroupRef.current = dynamicGroup;
+    contextGroupRef.current = contextGroup;
+    plotGroupRef.current = plotGroup;
 
     let animId = 0;
     const animate = () => {
@@ -234,9 +300,37 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     });
     ro.observe(el);
 
+    const raycaster = new THREE.Raycaster();
+    const pointerDown = { x: 0, y: 0 };
+    const onPointerDown = (ev: PointerEvent) => {
+      pointerDown.x = ev.clientX;
+      pointerDown.y = ev.clientY;
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - pointerDown.x, ev.clientY - pointerDown.y) > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(contextMeshesRef.current, false);
+      if (hits.length > 0 && hits[0].object.userData?.contextInfo) {
+        setInspectedContext(hits[0].object.userData.contextInfo as ContextBuildingInfo);
+      } else {
+        setInspectedContext(null);
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
     return () => {
       cancelAnimationFrame(animId);
       ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      disposeObject3D(scene);
+      contextMeshesRef.current = [];
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === el) {
@@ -245,51 +339,94 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     };
   }, []);
 
-  // Rebuild dynamic 3D meshes whenever plot, envelope, concept, or toggles change
+  const originLon = result.originLonLat[0];
+  const originLat = result.originLonLat[1];
+
+  // Effect A: Neighborhood 3D context (reused across concept/road-width/envelope interactions!)
   useEffect(() => {
-    const group = dynamicGroupRef.current;
-    if (!group) return;
-    while (group.children.length > 0) {
-      const child = group.children.pop()!;
-      group.remove(child);
-    }
+    const ctxGroup = contextGroupRef.current;
+    if (!ctxGroup) return;
+    clearAndDisposeGroup(ctxGroup);
+    contextMeshesRef.current = [];
 
-    const originLonLat = result.originLonLat;
+    if (!showContext) return;
 
-    // 1. Nearby OSM context roads & buildings (Modeled fallback 9.0 m clearly styled)
-    if (showContext) {
-      const ctxGroup = new THREE.Group();
-      for (const road of nearbyContext.roads) {
-        const pts = (road.coordinates as LonLat[]).map((c) => {
-          const [x, y] = lonLatToLocal(c, originLonLat);
-          return new THREE.Vector3(x, 0.04, -y);
-        });
-        if (pts.length >= 2) {
-          const geom = new THREE.BufferGeometry().setFromPoints(pts);
-          const line = new THREE.Line(
-            geom,
-            new THREE.LineBasicMaterial({ color: road.name ? 0x64748b : 0x334155 })
-          );
-          ctxGroup.add(line);
+    const originLonLat: LonLat = [originLon, originLat];
+    const labeledStreets = new Set<string>();
+    for (const road of nearbyContext.roads) {
+      const pts = (road.coordinates as LonLat[]).map((c) => {
+        const [x, y] = lonLatToLocal(c, originLonLat);
+        return new THREE.Vector3(x, 0.04, -y);
+      });
+      if (pts.length >= 2) {
+        const geom = new THREE.BufferGeometry().setFromPoints(pts);
+        const line = new THREE.Line(
+          geom,
+          new THREE.LineBasicMaterial({ color: road.name ? 0x64748b : 0x334155 })
+        );
+        ctxGroup.add(line);
+        const streetLabel = road.nameEn || road.name;
+        if (
+          streetLabel &&
+          !labeledStreets.has(streetLabel) &&
+          ['Soi Sukhumvit 61', 'Soi Sukhumvit 55', 'Soi Thong Lo 4', 'Soi Ekkamai 1'].includes(
+            streetLabel
+          )
+        ) {
+          const midPt = pts[Math.floor(pts.length / 2)];
+          if (Math.hypot(midPt.x, midPt.z) < 260) {
+            const sprite = createTextSprite(streetLabel);
+            sprite.position.set(midPt.x, 3.0, midPt.z);
+            ctxGroup.add(sprite);
+            labeledStreets.add(streetLabel);
+          }
         }
       }
-
-      for (const bldg of nearbyContext.buildings) {
-        const localRing = (bldg.ring as LonLat[]).map((c) => lonLatToLocal(c, originLonLat));
-        // Skip context footprints overlapping inside the active plot centroid bbox heavily? Keep nearby context subtle
-        const hasHeight = Boolean(bldg.osmHeight);
-        const hasLevels = Boolean(bldg.osmLevels);
-        const heightM = hasHeight
-          ? Number.parseFloat(String(bldg.osmHeight)) || 9.0
-          : hasLevels
-            ? (Number.parseFloat(String(bldg.osmLevels)) || 3) * 3.2
-            : 9.0; // Modeled fallback (unmeasured)
-        const color = hasHeight ? 0x3b82f6 : hasLevels ? 0xd97706 : 0x475569;
-        const mesh = createExtrudedFloorMesh([localRing], 0, heightM, color, 0.32);
-        if (mesh) ctxGroup.add(mesh);
-      }
-      group.add(ctxGroup);
     }
+
+    for (const bldg of nearbyContext.buildings) {
+      const localRing = (bldg.ring as LonLat[]).map((c) => lonLatToLocal(c, originLonLat));
+      const hasHeight = Boolean(bldg.osmHeight);
+      const parsedLevels = bldg.osmLevels ? Number.parseFloat(String(bldg.osmLevels)) : NaN;
+      const hasLevels = Number.isFinite(parsedLevels) && parsedLevels > 0;
+
+      let heightM = 9.0;
+      let provenance: ContextBuildingInfo['provenance'] = 'Modeled fallback (unmeasured)';
+      let detail = 'No OSM height or levels tag; rendered at 9.0 m (~3F) fallback.';
+      let color = 0x475569;
+
+      if (hasHeight) {
+        heightM = Number.parseFloat(String(bldg.osmHeight)) || 9.0;
+        provenance = 'OSM-tagged height';
+        detail = `Explicit OSM height=${bldg.osmHeight}`;
+        color = 0x3b82f6;
+      } else if (hasLevels) {
+        heightM = parsedLevels * 3.2;
+        provenance = 'Estimated from OSM levels';
+        detail = `${parsedLevels} OSM levels × 3.2 m/floor = ${heightM.toFixed(1)} m`;
+        color = 0xd97706;
+      }
+
+      const mesh = createExtrudedFloorMesh([localRing], 0, heightM, color, hasLevels ? 0.52 : 0.3);
+      if (mesh) {
+        mesh.userData.contextInfo = {
+          osmWayId: bldg.osmWayId,
+          name: bldg.name || 'Unnamed Building',
+          provenance,
+          heightM,
+          detail,
+        } satisfies ContextBuildingInfo;
+        contextMeshesRef.current.push(mesh);
+        ctxGroup.add(mesh);
+      }
+    }
+  }, [originLon, originLat, showContext]);
+
+  // Effect B: Plot pad, ground layers, 3D envelope, and active concept massing (disposes old GPU objects!)
+  useEffect(() => {
+    const group = plotGroupRef.current;
+    if (!group) return;
+    clearAndDisposeGroup(group);
 
     // 2. Plot outline pad
     if (result.localPlotRing.length >= 3) {
@@ -324,13 +461,13 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       }
     }
 
-    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope (hidden when road setup is unresolved)
+    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope matching active concept's height regime
     if (
       showEnvelope &&
-      result.envelope.roadSetupResolved &&
-      result.envelope.scenarioRoadWidthM !== null &&
-      result.envelope.frontEdgeLine &&
-      result.envelope.inwardUnitNormal
+      activeEnvelope.roadSetupResolved &&
+      activeEnvelope.scenarioRoadWidthM !== null &&
+      activeEnvelope.frontEdgeLine &&
+      activeEnvelope.inwardUnitNormal
     ) {
       const {
         scenarioRoadWidthM,
@@ -338,7 +475,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
         setbackPolygons,
         frontEdgeLine,
         inwardUnitNormal,
-      } = result.envelope;
+      } = activeEnvelope;
       const originPt = frontEdgeLine[0];
       const vDir = inwardUnitNormal;
       const dAt = (lx: number, ly: number) =>
@@ -390,7 +527,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
         }
       });
     }
-  }, [result, activeConcept, showEnvelope, showConcept, showGroundLayers, showContext]);
+  }, [result, activeConcept, activeEnvelope, showEnvelope, showConcept, showGroundLayers]);
 
   const setCameraPreset = (preset: CameraPreset) => {
     const cam = cameraRef.current;
@@ -400,7 +537,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     if (preset === 'PERSP') {
       cam.position.set(58, 48, 62);
     } else if (preset === 'STREET_SECTION') {
-      const n = result.envelope.inwardUnitNormal ?? [0, 1];
+      const n = activeEnvelope.inwardUnitNormal ?? [0, 1];
       // Look side-on perpendicular to street normal to inspect the 2:1 height plane!
       cam.position.set(-n[1] * 78, 18, -n[0] * 78);
     } else {
@@ -463,32 +600,55 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
         </div>
       </div>
 
+      {/* Context Building Click Provenance Pill */}
+      {inspectedContext && (
+        <div className="absolute bottom-14 left-2.5 z-10 max-w-xs rounded-md border border-slate-700 bg-slate-900/95 px-2.5 py-2 text-[11px] text-slate-200 shadow-lg backdrop-blur">
+          <div className="flex items-center justify-between gap-2 font-semibold text-white">
+            <span>{inspectedContext.name}</span>
+            <button
+              type="button"
+              onClick={() => setInspectedContext(null)}
+              className="text-slate-400 hover:text-white"
+            >
+              ×
+            </button>
+          </div>
+          <div className="mt-0.5 text-amber-300">{inspectedContext.provenance}</div>
+          <div className="mt-0.5 text-[10px] text-slate-400">
+            OSM Way #{inspectedContext.osmWayId} · {inspectedContext.detail}
+          </div>
+        </div>
+      )}
+
       {/* Provenance Legend */}
       <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 rounded bg-slate-950/85 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
         <div className="flex flex-wrap gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
-            {!result.envelope.roadSetupResolved
+            {!activeEnvelope.roadSetupResolved
               ? 'Envelope hidden (road setup unresolved)'
-              : result.envelope.modeledForHeightOver15M
-                ? `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${result.envelope.v1HeightCapM} m V1 cap)`
-                : `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
+              : activeEnvelope.modeledForHeightOver15M
+                ? `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${activeEnvelope.v1HeightCapM} m V1 cap)`
+                : `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Explicit Planting
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" /> Uncovered Hardscape
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> Covered Canopy
+            <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" /> Hardscape
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Rule Violation
           </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-600/80" /> Est. from Levels (11)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-slate-600/80" /> Modeled Fallback 9m (268)
+          </span>
         </div>
         <span className="text-slate-400">
-          Nearby OSM Context: 96 footprints (Modeled fallback 9.0 m — height unmeasured)
+          Click any surrounding building to inspect height provenance (OSM-tagged: 0/279)
         </span>
       </div>
     </div>
