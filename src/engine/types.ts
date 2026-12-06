@@ -14,9 +14,16 @@ export interface NamedRoadOption {
   nameTh?: string;
   highwayClass: string;
   coordinates: LonLat[];
+  segments: LonLat[][];
   source: 'OSM_ODBL' | 'UNRESOLVED';
   osmWayId?: number;
   note?: string;
+}
+
+export interface RoadEdgeAlignment {
+  aligned: boolean;
+  minDistanceM: number | null;
+  reason: string;
 }
 
 export interface PlotInput {
@@ -97,10 +104,12 @@ export interface ConceptDesign {
 }
 
 export interface ZoneCheckResult {
-  status: 'INSIDE' | 'CROSS_BOUNDARY' | 'OUTSIDE';
+  status: 'INSIDE' | 'BORDERLINE' | 'CROSS_BOUNDARY' | 'OUTSIDE';
   insideAreaSqm: number;
   outsideAreaSqm: number;
   maxProtrusionM: number;
+  minDistToBoundaryM: number;
+  isApproximate: boolean;
   detail: string;
   sourceLabel: string;
 }
@@ -108,13 +117,11 @@ export interface ZoneCheckResult {
 export interface EnvelopeSummary {
   scenarioRoadWidthM: number | null;
   v1HeightCapM: number;
+  modeledForHeightOver15M: boolean;
   clause50FrontSetbackM: number | null;
-  lowerTierFrontSetbackM: number;
-  upperTierFrontSetbackM: number;
-  sideRearSetbackLowerM: number;
-  sideRearSetbackUpperM: number;
-  setbackPolygonsLower: Polygon2D[];
-  setbackPolygonsUpper: Polygon2D[];
+  governingFrontSetbackM: number;
+  sideRearSetbackM: number;
+  setbackPolygons: Polygon2D[];
   maxEnvelopeVolumeM3: number;
   maxEnvelopeSliceAreaSqm: number;
   frontEdgeLine: [Point2D, Point2D] | null;
@@ -131,6 +138,7 @@ export interface FeasibilityResult {
   originLonLat: LonLat;
   localPlotRing: Ring2D;
   zoneCheck: ZoneCheckResult;
+  roadAlignment: RoadEdgeAlignment;
   theoreticalFarCapSqm: number;
   envelope: EnvelopeSummary;
   concepts: ConceptDesign[];

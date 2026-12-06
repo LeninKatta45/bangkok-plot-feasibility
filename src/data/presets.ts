@@ -20,19 +20,24 @@ export const NAMED_MAPPED_ROADS: NamedRoadOption[] = (() => {
     const displayName = r.nameEn ? `${r.nameEn} (${r.name})` : r.name;
     if (!displayName) continue;
     const existing = grouped.get(displayName);
+    const seg = r.coordinates as LonLat[];
     if (!existing) {
       grouped.set(displayName, {
         id: `osm-road-${r.osmWayId}`,
         name: displayName,
         nameTh: r.name,
         highwayClass: r.highway,
-        coordinates: r.coordinates as LonLat[],
+        coordinates: seg,
+        segments: [seg],
         source: 'OSM_ODBL',
         osmWayId: r.osmWayId,
         note: 'OSM ODbL-1.0 centerline; legal ROW unverified from map geometry',
       });
-    } else if (r.coordinates.length > existing.coordinates.length) {
-      existing.coordinates = r.coordinates as LonLat[];
+    } else {
+      existing.segments.push(seg);
+      if (seg.length > existing.coordinates.length) {
+        existing.coordinates = seg;
+      }
     }
   }
   return [
@@ -42,6 +47,7 @@ export const NAMED_MAPPED_ROADS: NamedRoadOption[] = (() => {
       name: 'Unresolved / No Mapped Road Linked',
       highwayClass: 'unknown',
       coordinates: [],
+      segments: [],
       source: 'UNRESOLVED',
       note: 'Triggers Needs Verification on road-dependent rules',
     },
@@ -53,16 +59,15 @@ export const PLOT_PRESETS: PlotPreset[] = [
     id: 'demo-rect',
     label: 'Demo Rectangle (~1,914.6 m²)',
     description: 'Illustrative demo rectangle (100.5833–100.5837°E, 13.7283–13.7287°N) inside ย.10-8. Not a surveyed โฉนด.',
-    // Edge 0 is East edge (closest to Soi Sukhumvit 61) or Edge 3 South: keep CCW ring
     // V0(SW) -> V1(SE) -> V2(NE) -> V3(NW)
-    // Edge 1 (SE->NE, East edge facing Soi Sukhumvit 61)
+    // Edge #3 (index 2: NE->NW, North edge facing Soi Sukhumvit 61)
     ringLonLat: [
       [100.5833, 13.7283],
       [100.5837, 13.7283],
       [100.5837, 13.7287],
       [100.5833, 13.7287],
     ],
-    facingEdgeIndices: [1],
+    facingEdgeIndices: [2],
     defaultRoadId:
       NAMED_MAPPED_ROADS.find((r) => r.name.includes('Sukhumvit 61'))?.id ??
       NAMED_MAPPED_ROADS[0]?.id ??
@@ -80,7 +85,7 @@ export const PLOT_PRESETS: PlotPreset[] = [
       [100.5835, 13.7285],
       [100.58325, 13.7285],
     ],
-    facingEdgeIndices: [1],
+    facingEdgeIndices: [2],
     defaultRoadId:
       NAMED_MAPPED_ROADS.find((r) => r.name.includes('Sukhumvit 61'))?.id ??
       NAMED_MAPPED_ROADS[0]?.id ??

@@ -68,12 +68,12 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
             Plot: <strong>{result.plotAreaSqm.toFixed(1)} m²</strong> ({result.perimeterM.toFixed(1)} m perim.)
           </span>
           <span>
-            Zone:{' '}
+            Zone (Approx.):{' '}
             <strong
               className={
                 result.zoneCheck.status === 'INSIDE'
                   ? 'text-emerald-300'
-                  : result.zoneCheck.status === 'CROSS_BOUNDARY'
+                  : result.zoneCheck.status === 'CROSS_BOUNDARY' || result.zoneCheck.status === 'BORDERLINE'
                     ? 'text-amber-300'
                     : 'text-rose-300'
               }
@@ -81,8 +81,17 @@ export function ResultsPanel({ result, activeConcept }: ResultsPanelProps) {
               {result.zoneCheck.status}
             </strong>
           </span>
+          <span>
+            Road Match:{' '}
+            <strong className={result.roadAlignment.aligned ? 'text-emerald-300' : 'text-amber-300'}>
+              {result.roadAlignment.aligned ? 'ALIGNED' : 'NEEDS VERIFICATION'}
+            </strong>
+          </span>
         </div>
         <p className="mt-1 text-[11px] text-slate-400">{result.zoneCheck.detail}</p>
+        {!result.roadAlignment.aligned && (
+          <p className="mt-1 text-[11px] text-amber-300">{result.roadAlignment.reason}</p>
+        )}
       </div>
 
       {/* Three Strictly Separated Capacity Outputs */}

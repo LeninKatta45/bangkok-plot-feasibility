@@ -1,0 +1,129 @@
+import { ensureCCW, lonLatToLocal, pointToSegmentDistM } from './geometry';
+import type { LonLat, NamedRoadOption, Point2D, Ring2D, RoadEdgeAlignment } from './types';
+
+const MAX_PLAUSIBLE_ROAD_DIST_M = 28.0;
+const MIN_PARALLEL_ABS_DOT = 0.7;
+
+function closestPointOnSegment(p: Point2D, a: Point2D, b: Point2D): { pt: Point2D; dist: number } {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-12) {
+    return { pt: a, dist: Math.hypot(p[0] - a[0], p[1] - a[1]) };
+  }
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  const pt: Point2D = [a[0] + t * dx, a[1] + t * dy];
+  return { pt, dist: Math.hypot(p[0] - pt[0], p[1] - pt[1]) };
+}
+
+/**
+ * Checks whether the selected named mapped road plausibly runs along the outward
+ * side of each selected facing plot edge (distance <= 28 m, roughly parallel, outward side).
+ */
+export function evaluateRoadEdgeAlignment(
+  ccwLocalRing: Ring2D,
+  facingEdgeIndices: number[],
+  selectedRoad: NamedRoadOption | null,
+  originLonLat: LonLat
+): RoadEdgeAlignment {
+  if (!selectedRoad || selectedRoad.source === 'UNRESOLVED') {
+    return {
+      aligned: false,
+      minDistanceM: null,
+      reason: 'No mapped road linked — road-dependent checks require site verification.',
+    };
+  }
+  if (facingEdgeIndices.length === 0 || ccwLocalRing.length < 3) {
+    return {
+      aligned: false,
+      minDistanceM: null,
+      reason: 'No plot frontage edge selected.',
+    };
+  }
+
+  const open = ensureCCW(ccwLocalRing);
+  const segments = (selectedRoad.segments.length > 0 ? selectedRoad.segments : [selectedRoad.coordinates])
+    .filter((s) => s.length >= 2)
+    .map((s) => s.map((pt) => lonLatToLocal(pt, originLonLat)));
+
+  if (segments.length === 0) {
+    return {
+      aligned: false,
+      minDistanceM: null,
+      reason: `Mapped road "${selectedRoad.name}" has no polyline geometry.`,
+    };
+  }
+
+  let worstEdgeDist = 0;
+  for (const rawIdx of facingEdgeIndices) {
+    const idx = ((rawIdx % open.length) + open.length) % open.length;
+    const a = open[idx];
+    const b = open[(idx + 1) % open.length];
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const elen = Math.hypot(ex, ey) || 1;
+    const edgeDir: Point2D = [ex / elen, ey / elen];
+    // For CCW ring, outward normal is [edgeDir[1], -edgeDir[0]]
+    const outNormal: Point2D = [edgeDir[1], -edgeDir[0]];
+    const mid: Point2D = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+    let bestAlignedDist = Infinity;
+    let bestAnyDist = Infinity;
+    let bestSideDot = -Infinity;
+    let bestParallelDot = 0;
+
+    for (const segPts of segments) {
+      for (let k = 0; k < segPts.length - 1; k++) {
+        const r0 = segPts[k];
+        const r1 = segPts[k + 1];
+        const rx = r1[0] - r0[0];
+        const ry = r1[1] - r0[1];
+        const rlen = Math.hypot(rx, ry);
+        if (rlen < 1e-6) continue;
+        const roadDir: Point2D = [rx / rlen, ry / rlen];
+
+        const { pt, dist } = closestPointOnSegment(mid, r0, r1);
+        const edgeDist = Math.min(dist, pointToSegmentDistM(pt, a, b));
+        const sideDot = (pt[0] - mid[0]) * outNormal[0] + (pt[1] - mid[1]) * outNormal[1];
+        const parallelDot = Math.abs(edgeDir[0] * roadDir[0] + edgeDir[1] * roadDir[1]);
+
+        if (edgeDist < bestAnyDist) {
+          bestAnyDist = edgeDist;
+          bestSideDot = sideDot;
+          bestParallelDot = parallelDot;
+        }
+        if (
+          edgeDist <= MAX_PLAUSIBLE_ROAD_DIST_M &&
+          sideDot > 0.5 &&
+          parallelDot >= MIN_PARALLEL_ABS_DOT &&
+          edgeDist < bestAlignedDist
+        ) {
+          bestAlignedDist = edgeDist;
+        }
+      }
+    }
+
+    if (!Number.isFinite(bestAlignedDist)) {
+      const distStr = Number.isFinite(bestAnyDist) ? `${bestAnyDist.toFixed(1)} m` : 'unknown distance';
+      const why =
+        bestAnyDist > MAX_PLAUSIBLE_ROAD_DIST_M
+          ? `closest segment is ${distStr} away (> ${MAX_PLAUSIBLE_ROAD_DIST_M} m threshold)`
+          : bestSideDot <= 0.5
+            ? `road lies behind or inside Edge #${idx + 1} rather than on its outward side`
+            : `road angle (|cos θ|=${bestParallelDot.toFixed(2)}) does not face Edge #${idx + 1}`;
+      return {
+        aligned: false,
+        minDistanceM: Number.isFinite(bestAnyDist) ? bestAnyDist : null,
+        reason: `Selected road "${selectedRoad.name}" does not plausibly face Edge #${idx + 1} (${why}). Road-dependent checks require verification.`,
+      };
+    }
+
+    if (bestAlignedDist > worstEdgeDist) worstEdgeDist = bestAlignedDist;
+  }
+
+  return {
+    aligned: true,
+    minDistanceM: worstEdgeDist,
+    reason: `Selected road "${selectedRoad.name}" aligns on the outward side of facing edge(s) (~${worstEdgeDist.toFixed(1)} m to OSM centerline; legal ROW still unverified).`,
+  };
+}

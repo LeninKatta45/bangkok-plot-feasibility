@@ -42,9 +42,9 @@ export function MapPlotEditor({
       minZoom: 14,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 20,
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
     }).addTo(map);
 
     // Static reference ย.10-8 boundary (ODbL-1.0 street-traced reference)
@@ -97,26 +97,29 @@ export function MapPlotEditor({
     if (!group || !map) return;
     group.clearLayers();
 
-    // 1. Named mapped roads (clickable to select & highlight)
+    // 1. Named mapped roads (clickable to select & highlight all segments)
     for (const road of NAMED_MAPPED_ROADS) {
-      if (road.coordinates.length < 2) continue;
+      const segs = road.segments.length > 0 ? road.segments : [road.coordinates];
       const isSelected = road.id === selectedRoadId;
-      const latLngs = road.coordinates.map(([lon, lat]) => [lat, lon] as L.LatLngExpression);
-      const poly = L.polyline(latLngs, {
-        color: isSelected ? '#0284c7' : '#64748b',
-        weight: isSelected ? 7 : 4,
-        opacity: isSelected ? 0.95 : 0.65,
-      });
-      poly.bindTooltip(
-        `${road.name} (${road.highwayClass}) — Click to select as facing road`,
-        { sticky: true }
-      );
-      poly.on('click', (ev) => {
-        if (isDrawing) return;
-        L.DomEvent.stopPropagation(ev);
-        onSelectRoad(road.id);
-      });
-      poly.addTo(group);
+      for (const seg of segs) {
+        if (seg.length < 2) continue;
+        const latLngs = seg.map(([lon, lat]) => [lat, lon] as L.LatLngExpression);
+        const poly = L.polyline(latLngs, {
+          color: isSelected ? '#0284c7' : '#475569',
+          weight: isSelected ? 7 : 4,
+          opacity: isSelected ? 0.95 : 0.7,
+        });
+        poly.bindTooltip(
+          `${road.name} (${road.highwayClass}) — Click to select as facing road`,
+          { sticky: true }
+        );
+        poly.on('click', (ev) => {
+          if (isDrawing) return;
+          L.DomEvent.stopPropagation(ev);
+          onSelectRoad(road.id);
+        });
+        poly.addTo(group);
+      }
     }
 
     // 2. Plot polygon + clickable edges + draggable vertices
@@ -231,7 +234,7 @@ export function MapPlotEditor({
           <span className="h-2 w-3 rounded-sm bg-sky-500" /> Selected Road
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-3 rounded-sm border border-amber-400 border-dashed" /> ย.10-8 Ref
+          <span className="h-2 w-3 rounded-sm border border-amber-400 border-dashed" /> Approx. ย.10-8 Ref
         </span>
       </div>
     </div>

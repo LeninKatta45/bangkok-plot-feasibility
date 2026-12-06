@@ -10,6 +10,7 @@ import type {
   OpenSpaceBreakdown,
   Point2D,
   Polygon2D,
+  RoadEdgeAlignment,
   RoadWidthMode,
   RuleCheckItem,
   ZoneCheckResult,
@@ -106,6 +107,7 @@ export function maxDistanceFromFrontLine(
 export interface ConceptRuleEvalInput {
   plotAreaSqm: number;
   zoneCheck: ZoneCheckResult;
+  roadAlignment: RoadEdgeAlignment;
   roadWidthMode: RoadWidthMode;
   roadWidthM: number | null;
   selectedRoad: NamedRoadOption | null;
@@ -137,6 +139,7 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
   const {
     plotAreaSqm,
     zoneCheck,
+    roadAlignment,
     roadWidthMode,
     roadWidthM,
     selectedRoad,
@@ -160,20 +163,26 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     roadWidthM === null ||
     !selectedRoad ||
     selectedRoad.source === 'UNRESOLVED' ||
-    facingEdgeIndices.length === 0;
+    facingEdgeIndices.length === 0 ||
+    !roadAlignment.aligned;
   const cornerUnresolved = cornerConditionUnresolved || facingEdgeIndices.length > 1;
 
-  // 1. Zone Check (ย.10-8 only)
+  // 1. Zone Check (ย.10-8 approximate boundary only)
   checks.push({
     id: 'zone-y10-8',
-    title: 'Zoning Boundary (ย.10-8 Only)',
-    clause: 'Bangkok Comp. Plan B.E. 2556 p. 173',
-    status: zoneCheck.status === 'INSIDE' ? 'PASS' : zoneCheck.status === 'CROSS_BOUNDARY' ? 'NEEDS_VERIFICATION' : 'FAIL',
+    title: 'Zoning Boundary (Approximate ย.10-8)',
+    clause: 'Bangkok Comp. Plan B.E. 2556 p. 173 (Approx.)',
+    status:
+      zoneCheck.status === 'INSIDE'
+        ? 'PASS'
+        : zoneCheck.status === 'CROSS_BOUNDARY' || zoneCheck.status === 'BORDERLINE'
+          ? 'NEEDS_VERIFICATION'
+          : 'FAIL',
     category: 'MODELED',
-    isAssumption: false,
+    isAssumption: true,
     detail: zoneCheck.detail,
-    limitText: '100% inside ย.10-8 (≤ 0.5 m² / ≤ 0.1 m tol.)',
-    actualText: `${zoneCheck.insideAreaSqm.toFixed(1)} m² inside / ${zoneCheck.outsideAreaSqm.toFixed(1)} m² outside`,
+    limitText: 'Inside approximate ย.10-8 (> 15 m clear of street centerline)',
+    actualText: `${zoneCheck.insideAreaSqm.toFixed(1)} m² inside / ${zoneCheck.outsideAreaSqm.toFixed(1)} m² outside (edge dist ${zoneCheck.minDistToBoundaryM.toFixed(1)} m)`,
   });
 
   // 2. Theoretical FAR Ceiling (Clause 17(1))
@@ -238,7 +247,7 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     title: 'Road Front Setback (Clause 50)',
     clause: 'BMA Ord. 2544 Clause 50',
     status:
-      clause50FrontSetbackM === null
+      clause50FrontSetbackM === null || !roadAlignment.aligned
         ? 'NEEDS_VERIFICATION'
         : groundMinFrontDistM + 1e-3 >= clause50FrontSetbackM
           ? 'PASS'
@@ -248,9 +257,11 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     detail:
       roadWidthM === null
         ? 'Road width unknown — Clause 50 front setback cannot be verified.'
-        : roadWidthM < 10.0
-          ? `Road < 10 m requires 6.0 m from centerline (${clause50FrontSetbackM?.toFixed(2)} m inside plot assuming symmetric road alignment and boundary meeting plot).`
-          : `10–20 m road requires 1/10 × road width (${clause50FrontSetbackM?.toFixed(2)} m) from near road boundary (distinct from optional 6 m design setbacks).`,
+        : !roadAlignment.aligned
+          ? roadAlignment.reason
+          : roadWidthM < 10.0
+            ? `Road < 10 m requires 6.0 m from centerline (${clause50FrontSetbackM?.toFixed(2)} m inside plot assuming symmetric road alignment and boundary meeting plot).`
+            : `10–20 m road requires 1/10 × road width (${clause50FrontSetbackM?.toFixed(2)} m) from near road boundary (distinct from optional 6 m design setbacks).`,
     limitText: clause50FrontSetbackM !== null ? `≥ ${clause50FrontSetbackM.toFixed(2)} m` : 'Unknown ROW',
     actualText: `${groundMinFrontDistM.toFixed(2)} m`,
   });
@@ -299,15 +310,22 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     id: 'clause-49-height-plane',
     title: '2:1 Street Height Plane (Clause 49)',
     clause: 'BMA Ord. 2544 Clause 49',
-    status: roadWidthM === null ? 'NEEDS_VERIFICATION' : allFloorsFit2to1 ? 'PASS' : 'FAIL',
+    status:
+      roadWidthM === null || !roadAlignment.aligned
+        ? 'NEEDS_VERIFICATION'
+        : allFloorsFit2to1
+          ? 'PASS'
+          : 'FAIL',
     category: 'MODELED',
     isAssumption: true,
     detail:
       roadWidthM === null
         ? 'Road width unknown — 2:1 street plane from opposite road boundary cannot be evaluated.'
-        : allFloorsFit2to1
-          ? `Every floor top elevation clears 2 × (roadWidth + d) measured from opposite road boundary (simplified straight-road, assumed boundary alignment & flat datum).`
-          : `Floor ${worstFloor?.label} (top ${worstFloor?.topElevationM.toFixed(2)} m) exceeds 2:1 ceiling (${worstFloor?.max2to1AllowedAtFrontM.toFixed(2)} m at its front face).`,
+        : !roadAlignment.aligned
+          ? roadAlignment.reason
+          : allFloorsFit2to1
+            ? `Every floor top elevation clears 2 × (roadWidth + d) measured from opposite road boundary (simplified straight-road, assumed boundary alignment & flat datum).`
+            : `Floor ${worstFloor?.label} (top ${worstFloor?.topElevationM.toFixed(2)} m) exceeds 2:1 ceiling (${worstFloor?.max2to1AllowedAtFrontM.toFixed(2)} m at its front face).`,
     limitText:
       frontPlaneCeilingM !== null && roadWidthM !== null
         ? `h(d) ≤ 2×(${roadWidthM.toFixed(1)} + d) (${frontPlaneCeilingM.toFixed(1)} m at d=${firstFloorFrontD.toFixed(1)} m)`
@@ -412,13 +430,15 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
     category: 'SITE_VERIFICATION',
     isAssumption: false,
     detail:
-      roadWidthMode === 'USER_SUPPLIED'
-        ? 'User-supplied ROW value is not independently verified against BMA Public Works road registry or surveyed โฉนด frontage.'
-        : roadUnresolved
-          ? 'Nearest public road or facing edge is unresolved — legal abutment and opposite road boundary must be verified.'
-          : cornerUnresolved
-            ? 'Corner / multi-frontage condition unresolved — simplified single-road 2:1 plane requires manual architectural check.'
-            : 'Demo road scenario (not a measured site fact). Verify legal ROW, continuous width to main road, and opposite boundary on site.',
+      !roadAlignment.aligned
+        ? roadAlignment.reason
+        : roadWidthMode === 'USER_SUPPLIED'
+          ? 'User-supplied ROW value is not independently verified against BMA Public Works road registry or surveyed โฉนด frontage.'
+          : roadUnresolved
+            ? 'Nearest public road or facing edge is unresolved — legal abutment and opposite road boundary must be verified.'
+            : cornerUnresolved
+              ? 'Corner / multi-frontage condition unresolved — simplified single-road 2:1 plane requires manual architectural check.'
+              : 'Demo road scenario (not a measured site fact). Verify legal ROW, continuous width to main road, and opposite boundary on site.',
   });
 
   // Compute Modeled Status vs Overall Verdict separately!
@@ -436,6 +456,7 @@ export function evaluateConceptRules(input: ConceptRuleEvalInput): ConceptRuleEv
   } else if (
     hasModeledNeedsVerif ||
     zoneCheck.status === 'CROSS_BOUNDARY' ||
+    zoneCheck.status === 'BORDERLINE' ||
     roadUnresolved ||
     cornerUnresolved ||
     checks.some((c) => c.category === 'SITE_VERIFICATION' && c.status === 'NEEDS_VERIFICATION')

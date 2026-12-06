@@ -29,6 +29,7 @@ import type {
   Point2D,
   Polygon2D,
   Ring2D,
+  RoadEdgeAlignment,
   RoadWidthMode,
   ZoneCheckResult,
 } from './types';
@@ -102,6 +103,7 @@ export interface GenerateConceptsInput {
   localPlotRing: Ring2D;
   facingEdgeIndices: number[];
   selectedRoad: NamedRoadOption | null;
+  roadAlignment: RoadEdgeAlignment;
   cornerConditionUnresolved: boolean;
   roadWidthMode: RoadWidthMode;
   roadWidthM: number | null;
@@ -161,6 +163,7 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
     localPlotRing,
     facingEdgeIndices,
     selectedRoad,
+    roadAlignment,
     cornerConditionUnresolved,
     roadWidthMode,
     roadWidthM,
@@ -385,6 +388,7 @@ function build7FCourtyardCondo(input: GenerateConceptsInput): ConceptDesign | nu
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
+    roadAlignment,
     roadWidthMode,
     roadWidthM,
     selectedRoad,
@@ -426,6 +430,7 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
     localPlotRing,
     facingEdgeIndices,
     selectedRoad,
+    roadAlignment,
     cornerConditionUnresolved,
     roadWidthMode,
     roadWidthM,
@@ -547,6 +552,7 @@ function build6FBoutiqueOffice(input: GenerateConceptsInput): ConceptDesign | nu
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
+    roadAlignment,
     roadWidthMode,
     roadWidthM,
     selectedRoad,
@@ -593,6 +599,7 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
     localPlotRing,
     facingEdgeIndices,
     selectedRoad,
+    roadAlignment,
     cornerConditionUnresolved,
     roadWidthMode,
     roadWidthM,
@@ -688,6 +695,7 @@ function build15FTowerFixture(input: GenerateConceptsInput): ConceptDesign | und
   const ruleEval = evaluateConceptRules({
     plotAreaSqm,
     zoneCheck,
+    roadAlignment,
     roadWidthMode,
     roadWidthM,
     selectedRoad,

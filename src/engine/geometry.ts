@@ -58,6 +58,32 @@ export function ensureCCW(ring: Ring2D): Ring2D {
   return signedRingArea(open) < 0 ? [...open].reverse() : open;
 }
 
+/**
+ * Normalizes a ring to CCW while remapping edge indices so the same physical edges
+ * remain selected even if the input polygon was drawn clockwise.
+ */
+export function ensureCCWWithEdgeIndices(
+  ring: Ring2D,
+  edgeIndices: number[]
+): { ring: Ring2D; edgeIndices: number[]; wasReversed: boolean } {
+  const open = stripClosingPoint(ring);
+  const n = open.length;
+  if (n < 3) return { ring: open, edgeIndices: [], wasReversed: false };
+  if (signedRingArea(open) >= 0) {
+    return {
+      ring: open,
+      edgeIndices: edgeIndices.map((idx) => ((idx % n) + n) % n),
+      wasReversed: false,
+    };
+  }
+  const reversed = [...open].reverse();
+  const remapped = edgeIndices.map((idx) => {
+    const norm = ((idx % n) + n) % n;
+    return (n - 2 - norm + n) % n;
+  });
+  return { ring: reversed, edgeIndices: remapped, wasReversed: true };
+}
+
 export function ensureCW(ring: Ring2D): Ring2D {
   const open = stripClosingPoint(ring);
   return signedRingArea(open) > 0 ? [...open].reverse() : open;

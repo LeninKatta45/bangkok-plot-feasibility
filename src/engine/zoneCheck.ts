@@ -16,6 +16,8 @@ import type { LonLat, Point2D, Ring2D, ZoneCheckResult } from './types';
  */
 export const ZONE_OUTSIDE_AREA_TOLERANCE_SQM = 0.5;
 export const ZONE_PROTRUSION_TOLERANCE_M = 0.1;
+/** Plots within 15 m of the approximate traced street-centerline boundary are flagged borderline. */
+export const ZONE_BORDERLINE_BUFFER_M = 15.0;
 
 function sampleEdgeMidpointsAndVertices(ring: Ring2D): Point2D[] {
   const pts: Point2D[] = [];
@@ -42,15 +44,18 @@ export function checkZoneContainment(
   const outsideAreaSqm = Math.max(0, plotAreaSqm - insideAreaSqm);
 
   let maxProtrusionM = 0;
+  let minDistToBoundaryM = Infinity;
   for (const pt of sampleEdgeMidpointsAndVertices(plotLocal)) {
+    const dist = pointToRingBoundaryDistM(pt, zoneLocal);
+    if (dist < minDistToBoundaryM) minDistToBoundaryM = dist;
     if (!pointInRing(pt, zoneLocal)) {
-      const dist = pointToRingBoundaryDistM(pt, zoneLocal);
       if (dist > maxProtrusionM) maxProtrusionM = dist;
     }
   }
+  if (!Number.isFinite(minDistToBoundaryM)) minDistToBoundaryM = 0;
 
   const sourceLabel =
-    'Royal Gazette B.E. 2556 p. 173 boundary schedule traced via OSM ODbL-1.0 street centerlines';
+    'Approximate ย.10-8 boundary (Royal Gazette B.E. 2556 p. 173 schedule traced via OSM ODbL-1.0 street centerlines)';
 
   if (insideAreaSqm <= 0.1) {
     return {
@@ -58,7 +63,9 @@ export function checkZoneContainment(
       insideAreaSqm: 0,
       outsideAreaSqm: plotAreaSqm,
       maxProtrusionM,
-      detail: `Plot lies outside supported zone ย.10-8 (${plotAreaSqm.toFixed(1)} m² outside). V1 supports ย.10-8 only.`,
+      minDistToBoundaryM,
+      isApproximate: true,
+      detail: `Plot lies outside the approximate ย.10-8 boundary (${plotAreaSqm.toFixed(1)} m² outside). V1 supports ย.10-8 only.`,
       sourceLabel,
     };
   }
@@ -67,12 +74,27 @@ export function checkZoneContainment(
     outsideAreaSqm <= ZONE_OUTSIDE_AREA_TOLERANCE_SQM &&
     maxProtrusionM <= ZONE_PROTRUSION_TOLERANCE_M
   ) {
+    if (minDistToBoundaryM <= ZONE_BORDERLINE_BUFFER_M) {
+      return {
+        status: 'BORDERLINE',
+        insideAreaSqm: plotAreaSqm,
+        outsideAreaSqm,
+        maxProtrusionM,
+        minDistToBoundaryM,
+        isApproximate: true,
+        detail: `Plot is within ${minDistToBoundaryM.toFixed(1)} m of the approximate ย.10-8 street-centerline boundary (≤ ${ZONE_BORDERLINE_BUFFER_M} m buffer) — verify against official BMA zoning map before relying on ย.10-8 rules.`,
+        sourceLabel,
+      };
+    }
+
     return {
       status: 'INSIDE',
       insideAreaSqm: plotAreaSqm,
       outsideAreaSqm,
       maxProtrusionM,
-      detail: `Plot lies inside ย.10-8 (outside sliver ${outsideAreaSqm.toFixed(2)} m² ≤ ${ZONE_OUTSIDE_AREA_TOLERANCE_SQM} m², protrusion ${maxProtrusionM.toFixed(2)} m ≤ ${ZONE_PROTRUSION_TOLERANCE_M} m).`,
+      minDistToBoundaryM,
+      isApproximate: true,
+      detail: `Plot lies inside the approximate ย.10-8 boundary (${minDistToBoundaryM.toFixed(1)} m clear of boundary; outside sliver ${outsideAreaSqm.toFixed(2)} m² ≤ ${ZONE_OUTSIDE_AREA_TOLERANCE_SQM} m²).`,
       sourceLabel,
     };
   }
@@ -82,7 +104,9 @@ export function checkZoneContainment(
     insideAreaSqm,
     outsideAreaSqm,
     maxProtrusionM,
-    detail: `Plot crosses the ย.10-8 boundary (${insideAreaSqm.toFixed(1)} m² inside, ${outsideAreaSqm.toFixed(1)} m² outside, max protrusion ${maxProtrusionM.toFixed(2)} m). Split-zone sites cannot pass without BMA zoning verification.`,
+    minDistToBoundaryM,
+    isApproximate: true,
+    detail: `Plot crosses the approximate ย.10-8 boundary (${insideAreaSqm.toFixed(1)} m² inside, ${outsideAreaSqm.toFixed(1)} m² outside, max protrusion ${maxProtrusionM.toFixed(2)} m). Split-zone sites cannot pass without BMA zoning verification.`,
     sourceLabel,
   };
 }

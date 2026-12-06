@@ -45,6 +45,9 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeGreaterThan(4000);
     expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(res.theoreticalFarCapSqm);
 
+    expect(res.envelope.modeledForHeightOver15M).toBe(true);
+    expect(res.envelope.governingFrontSetbackM).toBeCloseTo(2.0, 4);
+
     // 3. Generated 7F Courtyard Condo GFA equals exact sum of floor plates
     expect(res.concepts.length).toBe(1);
     const condo = res.concepts[0];
@@ -166,7 +169,7 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     });
     expect(lRes.isValidPolygon).toBe(true);
     expect(lRes.zoneCheck.status).toBe('INSIDE');
-    expect(lRes.envelope.setbackPolygonsUpper[0][0].length).toBeGreaterThanOrEqual(6);
+    expect(lRes.envelope.setbackPolygons[0][0].length).toBeGreaterThanOrEqual(6);
     expect(lRes.concepts.length).toBe(1);
 
     // Verify courtyard hole on demo rectangle survives earcut triangulation
@@ -363,5 +366,102 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     });
     expect(tower10.towerFixtureResult).toBeDefined();
     expect(tower10.towerFixtureResult!.overallVerdict).not.toBe('PASS');
+  });
+
+  it('9. Preserves the same physical frontage edge, setback, and 2:1 plane when polygon is drawn clockwise', () => {
+    const ccwRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat, // [V0, V1, V2, V3], North edge V2->V3 is index 2
+      facingEdgeIndices: [2],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+
+    const cwRing: LonLat[] = [...DEMO_RECT.ringLonLat].reverse(); // [V3, V2, V1, V0], North edge V3->V2 is index 0
+    const cwRes = evaluatePlotFeasibility({
+      ringLonLat: cwRing,
+      facingEdgeIndices: [0],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+
+    expect(cwRes.roadAlignment.aligned).toBe(ccwRes.roadAlignment.aligned);
+    expect(cwRes.envelope.governingFrontSetbackM).toBeCloseTo(
+      ccwRes.envelope.governingFrontSetbackM,
+      4
+    );
+    expect(cwRes.envelope.inwardUnitNormal![0]).toBeCloseTo(
+      ccwRes.envelope.inwardUnitNormal![0],
+      4
+    );
+    expect(cwRes.envelope.inwardUnitNormal![1]).toBeCloseTo(
+      ccwRes.envelope.inwardUnitNormal![1],
+      4
+    );
+    expect(cwRes.envelope.maxEnvelopeVolumeM3).toBeCloseTo(
+      ccwRes.envelope.maxEnvelopeVolumeM3,
+      2
+    );
+    expect(cwRes.envelope.maxEnvelopeSliceAreaSqm).toBeCloseTo(
+      ccwRes.envelope.maxEnvelopeSliceAreaSqm,
+      2
+    );
+    expect(cwRes.concepts[0].floors[6].max2to1AllowedAtFrontM).toBeCloseTo(
+      ccwRes.concepts[0].floors[6].max2to1AllowedAtFrontM,
+      3
+    );
+  });
+
+  it('10. Flags mismatched road/edge pairs and borderline ย.10-8 plots as NEEDS_VERIFICATION', () => {
+    // South edge (#0) does NOT face Soi Sukhumvit 61 (which is north of the plot)
+    const wrongEdgeRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [0],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(wrongEdgeRes.roadAlignment.aligned).toBe(false);
+    expect(
+      wrongEdgeRes.concepts[0].checks.find((c) => c.id === 'clause-50-front')?.status
+    ).toBe('NEEDS_VERIFICATION');
+    expect(
+      wrongEdgeRes.concepts[0].checks.find((c) => c.id === 'clause-49-height-plane')?.status
+    ).toBe('NEEDS_VERIFICATION');
+    expect(wrongEdgeRes.overallVerdict).toBe('NEEDS_VERIFICATION');
+
+    // Distant road name (Soi Thong Lo 4) on North edge (#2) also flags mismatch
+    const thongLo4Id = NAMED_MAPPED_ROADS.find((r) => r.name.includes('Thong Lo 4'))!.id;
+    const wrongRoadRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [2],
+      selectedRoadId: thongLo4Id,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(wrongRoadRes.roadAlignment.aligned).toBe(false);
+    expect(wrongRoadRes.overallVerdict).toBe('NEEDS_VERIFICATION');
+
+    // Borderline plot inside ย.10-8 within ~10 m of Soi Sukhumvit 55 boundary edge
+    const borderlinePlot: LonLat[] = [
+      [100.58068, 13.7280],
+      [100.58108, 13.7280],
+      [100.58108, 13.7284],
+      [100.58068, 13.7284],
+    ];
+    const borderRes = evaluatePlotFeasibility({
+      ringLonLat: borderlinePlot,
+      facingEdgeIndices: [2],
+      selectedRoadId: 'UNRESOLVED',
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(borderRes.zoneCheck.isApproximate).toBe(true);
+    expect(borderRes.zoneCheck.status).toBe('BORDERLINE');
+    expect(borderRes.concepts[0].checks.find((c) => c.id === 'zone-y10-8')?.status).toBe(
+      'NEEDS_VERIFICATION'
+    );
+    expect(borderRes.overallVerdict).toBe('NEEDS_VERIFICATION');
   });
 });

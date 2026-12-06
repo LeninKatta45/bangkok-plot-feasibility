@@ -110,8 +110,21 @@ export function App() {
 
       {/* Main Split Workspace */}
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-12">
-        {/* Left: Controls + Map */}
-        <section className="flex min-h-0 flex-col gap-3 lg:col-span-4">
+        {/* Left: Map on Top (easier to inspect plot & streets) + Compact Controls below */}
+        <section className="flex min-h-0 flex-col gap-2.5 lg:col-span-4">
+          <div className="min-h-[300px] flex-1">
+            <MapPlotEditor
+              ringLonLat={ringLonLat}
+              facingEdgeIndices={facingEdgeIndices}
+              selectedRoadId={selectedRoadId}
+              isDrawing={isDrawing}
+              draftPoints={draftPoints}
+              onUpdateRing={handleUpdateRing}
+              onToggleFacingEdge={handleToggleFacingEdge}
+              onSelectRoad={setSelectedRoadId}
+              onAddDraftPoint={handleAddDraftPoint}
+            />
+          </div>
           <ControlPanel
             activePresetId={activePresetId}
             edgeCount={edgeCount}
@@ -140,19 +153,6 @@ export function App() {
               setDraftPoints([]);
             }}
           />
-          <div className="min-h-[260px] flex-1">
-            <MapPlotEditor
-              ringLonLat={ringLonLat}
-              facingEdgeIndices={facingEdgeIndices}
-              selectedRoadId={selectedRoadId}
-              isDrawing={isDrawing}
-              draftPoints={draftPoints}
-              onUpdateRing={handleUpdateRing}
-              onToggleFacingEdge={handleToggleFacingEdge}
-              onSelectRoad={setSelectedRoadId}
-              onAddDraftPoint={handleAddDraftPoint}
-            />
-          </div>
         </section>
 
         {/* Center: 3D Envelope & Massing */}

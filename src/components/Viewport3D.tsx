@@ -324,7 +324,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       }
     }
 
-    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope (NO theoretical FAR wireframe box!)
+    // 4. Scenario-Based 3D Setback & 2:1 Height Envelope matching concept's ground clearance (NO wider lower tier!)
     if (
       showEnvelope &&
       result.envelope.scenarioRoadWidthM !== null &&
@@ -334,8 +334,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       const {
         scenarioRoadWidthM,
         v1HeightCapM,
-        setbackPolygonsLower,
-        setbackPolygonsUpper,
+        setbackPolygons,
         frontEdgeLine,
         inwardUnitNormal,
       } = result.envelope;
@@ -344,49 +343,25 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       const dAt = (lx: number, ly: number) =>
         (lx - originPt[0]) * vDir[0] + (ly - originPt[1]) * vDir[1];
 
-      // Lower tier: 0 to 15.0 m (Clause 55 1.0 m)
-      const lowerSplit = partitionSetbackForSlopedRoof(
-        setbackPolygonsLower,
-        originPt,
-        vDir,
-        scenarioRoadWidthM,
-        15.0
-      );
-      for (const p of lowerSplit.slopedPolys) {
-        const g = createVariableTopPrism(
-          p,
-          0.15,
-          (lx, ly) => Math.min(15.0, 2.0 * (scenarioRoadWidthM + Math.max(0, dAt(lx, ly)))),
-          0x0ea5e9,
-          0.14
-        );
-        if (g) group.add(g);
-      }
-      for (const p of lowerSplit.flatPolys) {
-        const g = createVariableTopPrism(p, 0.15, () => 15.0, 0x0ea5e9, 0.12);
-        if (g) group.add(g);
-      }
-
-      // Upper tier: 15.0 m to 22.99 m V1 cap (Clause 55 2.0 m)
-      const upperSplit = partitionSetbackForSlopedRoof(
-        setbackPolygonsUpper,
+      const split = partitionSetbackForSlopedRoof(
+        setbackPolygons,
         originPt,
         vDir,
         scenarioRoadWidthM,
         v1HeightCapM
       );
-      for (const p of upperSplit.slopedPolys) {
+      for (const p of split.slopedPolys) {
         const g = createVariableTopPrism(
           p,
-          15.0,
+          0.15,
           (lx, ly) => Math.min(v1HeightCapM, 2.0 * (scenarioRoadWidthM + Math.max(0, dAt(lx, ly)))),
           0x38bdf8,
           0.16
         );
         if (g) group.add(g);
       }
-      for (const p of upperSplit.flatPolys) {
-        const g = createVariableTopPrism(p, 15.0, () => v1HeightCapM, 0x38bdf8, 0.14);
+      for (const p of split.flatPolys) {
+        const g = createVariableTopPrism(p, 0.15, () => v1HeightCapM, 0x38bdf8, 0.14);
         if (g) group.add(g);
       }
     }
@@ -491,7 +466,10 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 rounded bg-slate-950/85 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
         <div className="flex flex-wrap gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" /> Scenario 3D Envelope (≤ 22.99 m V1 cap)
+            <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
+            {result.envelope.modeledForHeightOver15M
+              ? `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${result.envelope.v1HeightCapM} m V1 cap)`
+              : `Envelope (${result.envelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Explicit Planting
