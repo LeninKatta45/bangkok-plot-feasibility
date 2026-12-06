@@ -1,0 +1,19 @@
+{
+  "name": "Bangkok Zone ย.10-8 Statutory Bounding-Road Reference Polygon",
+  "source": "Royal Gazette B.E. 2556 Comprehensive Plan (1969710.pdf, p. 173 boundary schedule) traced via OpenStreetMap API v0.6 road centerline nodes",
+  "license": "ODbL-1.0 (OSM geometry) + Thai statutory text",
+  "attribution": "© OpenStreetMap contributors (ODbL-1.0); boundary schedule per Bangkok Comprehensive Plan B.E. 2556 p. 173",
+  "retrievedAtUtc": "2026-12-06T15:08:00Z",
+  "note": "Committed using ODbL-1.0 OSM bounding-road geometry rather than redistributing BMA GIS polygons lacking an explicit open license. Live browser sessions may optionally cross-check BMA MapServer/13 OBJECTID=179.",
+  "ringLonLat": [
+    [100.579397, 13.723682],
+    [100.586801, 13.718279],
+    [100.592541, 13.714221],
+    [100.596391, 13.729904],
+    [100.591524, 13.729904],
+    [100.584546, 13.731533],
+    [100.582081, 13.732435],
+    [100.581741, 13.732435],
+    [100.579397, 13.723682]
+  ]
+}
