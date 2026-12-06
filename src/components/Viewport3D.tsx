@@ -195,12 +195,39 @@ function createTextSprite(text: string): THREE.Sprite {
   return sprite;
 }
 
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) {
+      obj.geometry.dispose();
+    }
+    if ('material' in obj && obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m instanceof THREE.Material) {
+          const maybeMap = (m as THREE.Material & { map?: THREE.Texture | null }).map;
+          if (maybeMap) maybeMap.dispose();
+          m.dispose();
+        }
+      }
+    }
+  });
+}
+
+function clearAndDisposeGroup(group: THREE.Group): void {
+  while (group.children.length > 0) {
+    const child = group.children.pop()!;
+    group.remove(child);
+    disposeObject3D(child);
+  }
+}
+
 export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const contextGroupRef = useRef<THREE.Group | null>(null);
+  const plotGroupRef = useRef<THREE.Group | null>(null);
   const contextMeshesRef = useRef<THREE.Mesh[]>([]);
 
   const [showEnvelope, setShowEnvelope] = useState(true);
@@ -246,13 +273,16 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     ground.position.y = -0.05;
     scene.add(ground);
 
-    const dynamicGroup = new THREE.Group();
-    scene.add(dynamicGroup);
+    const contextGroup = new THREE.Group();
+    const plotGroup = new THREE.Group();
+    scene.add(contextGroup);
+    scene.add(plotGroup);
 
     sceneRef.current = scene;
     cameraRef.current = camera;
     controlsRef.current = controls;
-    dynamicGroupRef.current = dynamicGroup;
+    contextGroupRef.current = contextGroup;
+    plotGroupRef.current = plotGroup;
 
     let animId = 0;
     const animate = () => {
@@ -299,6 +329,8 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      disposeObject3D(scene);
+      contextMeshesRef.current = [];
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === el) {
@@ -307,91 +339,94 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     };
   }, []);
 
-  // Rebuild dynamic 3D meshes whenever plot, envelope, concept, or toggles change
+  const originLon = result.originLonLat[0];
+  const originLat = result.originLonLat[1];
+
+  // Effect A: Neighborhood 3D context (reused across concept/road-width/envelope interactions!)
   useEffect(() => {
-    const group = dynamicGroupRef.current;
-    if (!group) return;
-    while (group.children.length > 0) {
-      const child = group.children.pop()!;
-      group.remove(child);
-    }
+    const ctxGroup = contextGroupRef.current;
+    if (!ctxGroup) return;
+    clearAndDisposeGroup(ctxGroup);
     contextMeshesRef.current = [];
 
-    const originLonLat = result.originLonLat;
+    if (!showContext) return;
 
-    // 1. Nearby OSM context roads, street labels, and 279 buildings with 3-tier provenance
-    if (showContext) {
-      const ctxGroup = new THREE.Group();
-      const labeledStreets = new Set<string>();
-      for (const road of nearbyContext.roads) {
-        const pts = (road.coordinates as LonLat[]).map((c) => {
-          const [x, y] = lonLatToLocal(c, originLonLat);
-          return new THREE.Vector3(x, 0.04, -y);
-        });
-        if (pts.length >= 2) {
-          const geom = new THREE.BufferGeometry().setFromPoints(pts);
-          const line = new THREE.Line(
-            geom,
-            new THREE.LineBasicMaterial({ color: road.name ? 0x64748b : 0x334155 })
-          );
-          ctxGroup.add(line);
-          const streetLabel = road.nameEn || road.name;
-          if (
-            streetLabel &&
-            !labeledStreets.has(streetLabel) &&
-            ['Soi Sukhumvit 61', 'Soi Sukhumvit 55', 'Soi Thong Lo 4', 'Soi Ekkamai 1'].includes(
-              streetLabel
-            )
-          ) {
-            const midPt = pts[Math.floor(pts.length / 2)];
-            if (Math.hypot(midPt.x, midPt.z) < 260) {
-              const sprite = createTextSprite(streetLabel);
-              sprite.position.set(midPt.x, 3.0, midPt.z);
-              ctxGroup.add(sprite);
-              labeledStreets.add(streetLabel);
-            }
+    const originLonLat: LonLat = [originLon, originLat];
+    const labeledStreets = new Set<string>();
+    for (const road of nearbyContext.roads) {
+      const pts = (road.coordinates as LonLat[]).map((c) => {
+        const [x, y] = lonLatToLocal(c, originLonLat);
+        return new THREE.Vector3(x, 0.04, -y);
+      });
+      if (pts.length >= 2) {
+        const geom = new THREE.BufferGeometry().setFromPoints(pts);
+        const line = new THREE.Line(
+          geom,
+          new THREE.LineBasicMaterial({ color: road.name ? 0x64748b : 0x334155 })
+        );
+        ctxGroup.add(line);
+        const streetLabel = road.nameEn || road.name;
+        if (
+          streetLabel &&
+          !labeledStreets.has(streetLabel) &&
+          ['Soi Sukhumvit 61', 'Soi Sukhumvit 55', 'Soi Thong Lo 4', 'Soi Ekkamai 1'].includes(
+            streetLabel
+          )
+        ) {
+          const midPt = pts[Math.floor(pts.length / 2)];
+          if (Math.hypot(midPt.x, midPt.z) < 260) {
+            const sprite = createTextSprite(streetLabel);
+            sprite.position.set(midPt.x, 3.0, midPt.z);
+            ctxGroup.add(sprite);
+            labeledStreets.add(streetLabel);
           }
         }
       }
-
-      for (const bldg of nearbyContext.buildings) {
-        const localRing = (bldg.ring as LonLat[]).map((c) => lonLatToLocal(c, originLonLat));
-        const hasHeight = Boolean(bldg.osmHeight);
-        const parsedLevels = bldg.osmLevels ? Number.parseFloat(String(bldg.osmLevels)) : NaN;
-        const hasLevels = Number.isFinite(parsedLevels) && parsedLevels > 0;
-
-        let heightM = 9.0;
-        let provenance: ContextBuildingInfo['provenance'] = 'Modeled fallback (unmeasured)';
-        let detail = 'No OSM height or levels tag; rendered at 9.0 m (~3F) fallback.';
-        let color = 0x475569;
-
-        if (hasHeight) {
-          heightM = Number.parseFloat(String(bldg.osmHeight)) || 9.0;
-          provenance = 'OSM-tagged height';
-          detail = `Explicit OSM height=${bldg.osmHeight}`;
-          color = 0x3b82f6;
-        } else if (hasLevels) {
-          heightM = parsedLevels * 3.2;
-          provenance = 'Estimated from OSM levels';
-          detail = `${parsedLevels} OSM levels × 3.2 m/floor = ${heightM.toFixed(1)} m`;
-          color = 0xd97706;
-        }
-
-        const mesh = createExtrudedFloorMesh([localRing], 0, heightM, color, hasLevels ? 0.52 : 0.3);
-        if (mesh) {
-          mesh.userData.contextInfo = {
-            osmWayId: bldg.osmWayId,
-            name: bldg.name || 'Unnamed Building',
-            provenance,
-            heightM,
-            detail,
-          } satisfies ContextBuildingInfo;
-          contextMeshesRef.current.push(mesh);
-          ctxGroup.add(mesh);
-        }
-      }
-      group.add(ctxGroup);
     }
+
+    for (const bldg of nearbyContext.buildings) {
+      const localRing = (bldg.ring as LonLat[]).map((c) => lonLatToLocal(c, originLonLat));
+      const hasHeight = Boolean(bldg.osmHeight);
+      const parsedLevels = bldg.osmLevels ? Number.parseFloat(String(bldg.osmLevels)) : NaN;
+      const hasLevels = Number.isFinite(parsedLevels) && parsedLevels > 0;
+
+      let heightM = 9.0;
+      let provenance: ContextBuildingInfo['provenance'] = 'Modeled fallback (unmeasured)';
+      let detail = 'No OSM height or levels tag; rendered at 9.0 m (~3F) fallback.';
+      let color = 0x475569;
+
+      if (hasHeight) {
+        heightM = Number.parseFloat(String(bldg.osmHeight)) || 9.0;
+        provenance = 'OSM-tagged height';
+        detail = `Explicit OSM height=${bldg.osmHeight}`;
+        color = 0x3b82f6;
+      } else if (hasLevels) {
+        heightM = parsedLevels * 3.2;
+        provenance = 'Estimated from OSM levels';
+        detail = `${parsedLevels} OSM levels × 3.2 m/floor = ${heightM.toFixed(1)} m`;
+        color = 0xd97706;
+      }
+
+      const mesh = createExtrudedFloorMesh([localRing], 0, heightM, color, hasLevels ? 0.52 : 0.3);
+      if (mesh) {
+        mesh.userData.contextInfo = {
+          osmWayId: bldg.osmWayId,
+          name: bldg.name || 'Unnamed Building',
+          provenance,
+          heightM,
+          detail,
+        } satisfies ContextBuildingInfo;
+        contextMeshesRef.current.push(mesh);
+        ctxGroup.add(mesh);
+      }
+    }
+  }, [originLon, originLat, showContext]);
+
+  // Effect B: Plot pad, ground layers, 3D envelope, and active concept massing (disposes old GPU objects!)
+  useEffect(() => {
+    const group = plotGroupRef.current;
+    if (!group) return;
+    clearAndDisposeGroup(group);
 
     // 2. Plot outline pad
     if (result.localPlotRing.length >= 3) {
@@ -492,7 +527,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
         }
       });
     }
-  }, [result, activeConcept, activeEnvelope, showEnvelope, showConcept, showGroundLayers, showContext]);
+  }, [result, activeConcept, activeEnvelope, showEnvelope, showConcept, showGroundLayers]);
 
   const setCameraPreset = (preset: CameraPreset) => {
     const cam = cameraRef.current;

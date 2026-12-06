@@ -32,8 +32,13 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
 
   const activeEnvelope =
     activeConcept && activeConcept.totalHeightM <= 15.0 ? result.shortEnvelope : result.envelope;
-  const activeModeledStatus = activeConcept?.modeledChecksStatus ?? result.modeledChecksStatus;
-  const activeOverallVerdict = activeConcept?.overallVerdict ?? result.overallVerdict;
+  const isOutOfScope = result.overallVerdict === 'OUT_OF_V1_SCOPE';
+  const activeModeledStatus = isOutOfScope
+    ? 'OUT_OF_V1_SCOPE'
+    : activeConcept?.modeledChecksStatus ?? result.modeledChecksStatus;
+  const activeOverallVerdict = isOutOfScope
+    ? 'OUT_OF_V1_SCOPE'
+    : activeConcept?.overallVerdict ?? result.overallVerdict;
   const activeChecks = activeConcept?.checks ?? result.ruleSummary;
 
   return (
@@ -57,11 +62,13 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
               <StatusBadge
                 status={activeModeledStatus}
                 label={
-                  activeModeledStatus === 'PASS'
-                    ? 'FITS MODELED CHECKS'
-                    : activeModeledStatus === 'FAIL'
-                      ? 'MODELED CHECKS FAIL'
-                      : 'MODELED: NEEDS VERIFICATION'
+                  activeModeledStatus === 'OUT_OF_V1_SCOPE'
+                    ? 'OUT OF SCOPE'
+                    : activeModeledStatus === 'PASS'
+                      ? 'FITS MODELED CHECKS'
+                      : activeModeledStatus === 'FAIL'
+                        ? 'MODELED CHECKS FAIL'
+                        : 'MODELED: NEEDS VERIFICATION'
                 }
               />
             </div>
@@ -71,7 +78,10 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
               Overall Site Verdict
             </div>
             <div className="mt-1">
-              <StatusBadge status={activeOverallVerdict} />
+              <StatusBadge
+                status={activeOverallVerdict}
+                label={activeOverallVerdict === 'OUT_OF_V1_SCOPE' ? 'OUT OF SCOPE' : undefined}
+              />
             </div>
           </div>
         </div>
@@ -107,8 +117,18 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
         )}
       </div>
 
+      {/* Out-of-scope banner suppresses zone-specific FAR, envelope, and concept cards */}
+      {isOutOfScope && result.isValidPolygon && (
+        <div className="rounded-lg border border-purple-500/40 bg-purple-950/30 p-3 text-purple-200">
+          <div className="font-semibold">Outside Supported Zone ย.10-8 (Out of V1 Scope)</div>
+          <p className="mt-1 text-[11px] text-purple-200/90">
+            This plot lies outside the approximate ย.10-8 boundary. The plot outline stays visible on the map and 3D ground plane, while ย.10-8 FAR, setback envelope, and concept designs are suppressed.
+          </p>
+        </div>
+      )}
+
       {/* Concept Comparison Cards */}
-      {result.concepts.length > 0 && (
+      {!isOutOfScope && result.concepts.length > 0 && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {result.concepts.map((concept) => {
             const isSelected = activeConcept?.id === concept.id;
@@ -152,13 +172,16 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
       )}
 
       {/* Three Strictly Separated Capacity Outputs */}
+      {!isOutOfScope && result.isValidPolygon && (
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
           <div className="text-[10px] uppercase tracking-wide text-slate-400">
             1. Theoretical FAR (8:1)
           </div>
           <div className="mt-1 text-base font-bold text-slate-100">
-            {result.theoreticalFarCapSqm.toLocaleString(undefined, { maximumFractionDigits: 0 })} m²
+            {result.theoreticalFarCapSqm !== null
+              ? `${result.theoreticalFarCapSqm.toLocaleString(undefined, { maximumFractionDigits: 0 })} m²`
+              : '—'}
           </div>
           <div className="mt-0.5 text-[10px] text-slate-400">
             Numeric ceiling only (FAR does not define building shape)
@@ -179,7 +202,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
           <div className="mt-0.5 text-[10px] text-slate-400">
             {!activeEnvelope.roadSetupResolved || activeEnvelope.scenarioRoadWidthM === null
               ? 'Road setup unresolved'
-              : `2:1 sliceable (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ ${activeEnvelope.v1HeightCapM} m)`}
+              : `Ref. floor-plate sum (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ ${activeEnvelope.v1HeightCapM} m)`}
           </div>
         </div>
 
@@ -201,6 +224,7 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
           </div>
         </div>
       </div>
+      )}
 
       {/* Infeasibility Message */}
       {result.infeasibilityReason && (

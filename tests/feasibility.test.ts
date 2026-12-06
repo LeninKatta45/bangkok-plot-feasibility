@@ -43,7 +43,7 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(res.theoreticalFarCapSqm).toBeCloseTo(res.plotAreaSqm * 8, 1);
     // 2. Scenario 3D envelope sliceable capacity (< 23 m V1 cap) < Theoretical FAR
     expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeGreaterThan(4000);
-    expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(res.theoreticalFarCapSqm);
+    expect(res.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(res.theoreticalFarCapSqm!);
 
     expect(res.envelope.modeledForHeightOver15M).toBe(true);
     expect(res.envelope.governingFrontSetbackM).toBeCloseTo(2.0, 4);
@@ -291,7 +291,12 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
       buildingType: 'condo',
     });
     expect(outRes.zoneCheck.status).toBe('OUTSIDE');
+    expect(outRes.modeledChecksStatus).toBe('OUT_OF_V1_SCOPE');
     expect(outRes.overallVerdict).toBe('OUT_OF_V1_SCOPE');
+    expect(outRes.theoreticalFarCapSqm).toBeNull();
+    expect(outRes.envelope.setbackPolygons.length).toBe(0);
+    expect(outRes.envelope.maxEnvelopeSliceAreaSqm).toBe(0);
+    expect(outRes.concepts.length).toBe(0);
   });
 
   it('7. Narrow plot fails templates gracefully with the exact assumptions message', () => {
@@ -363,6 +368,10 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     const condo = backToCondoRes.concepts[0];
     expect(condo.openSpace.bmaRequiredOpenSpaceSqm).toBeCloseTo(backToCondoRes.plotAreaSqm * 0.3, 1);
     expect(condo.checks.some((c) => c.id === 'clause-52-7-rear-walkway')).toBe(false);
+    // Office 6-level reference slice sum differs from Condo 7-level reference slice sum
+    expect(officeRes.envelope.maxEnvelopeSliceAreaSqm).toBeLessThan(
+      backToCondoRes.envelope.maxEnvelopeSliceAreaSqm
+    );
 
     // 15F Tower fixture computed dynamically (FAILS on 8 m road, NEEDS_VERIFICATION or FAIL on 10 m demo)
     const tower8 = evaluatePlotFeasibility({

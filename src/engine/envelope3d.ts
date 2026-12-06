@@ -12,13 +12,14 @@ import {
   computeClause55ClearSpaceM,
   V1_BELOW_HIGH_RISE_CAP_M,
 } from './rules';
-import type { EnvelopeSummary, Point2D, Polygon2D, Ring2D, RoadSetupAssessment } from './types';
+import type { BuildingType, EnvelopeSummary, Point2D, Polygon2D, Ring2D, RoadSetupAssessment } from './types';
 
 export function buildEnvelopeSummary(
   localPlotRing: Ring2D,
   facingEdgeIndices: number[],
   roadAssessment: RoadSetupAssessment,
-  targetConceptHeightM: number = V1_BELOW_HIGH_RISE_CAP_M
+  targetConceptHeightM: number = V1_BELOW_HIGH_RISE_CAP_M,
+  buildingType: BuildingType = 'condo'
 ): EnvelopeSummary {
   const open = ensureCCW(localPlotRing);
   const { origin, vDir, frontEdgeLine } = getLocalFrameFromFrontEdge(open, facingEdgeIndices);
@@ -54,9 +55,14 @@ export function buildEnvelopeSummary(
       maxEnvelopeVolumeM3 += multiPolygonAreaSqm(clipped) * dh;
     }
 
-    const sliceTops = modeledForHeightOver15M
-      ? [3.6, 6.6, 9.6, 12.6, 15.6, 18.6, 21.6]
-      : [3.6, 6.6, 9.6, 12.6];
+    const sliceTops =
+      buildingType === 'office'
+        ? modeledForHeightOver15M
+          ? [4.0, 7.5, 11.0, 14.5, 18.0, 21.5]
+          : [4.0, 7.5, 11.0, 14.5]
+        : modeledForHeightOver15M
+          ? [3.6, 6.6, 9.6, 12.6, 15.6, 18.6, 21.6]
+          : [3.6, 6.6, 9.6, 12.6];
     for (const zTop of sliceTops) {
       const dReq = Math.max(0, zTop / 2.0 - effectiveRoadWidthM);
       const clipped = clipMultiPolygonToDistanceBand(setbackPolygons, origin, vDir, dReq, 5000);

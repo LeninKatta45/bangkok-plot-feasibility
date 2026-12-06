@@ -87,7 +87,7 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
       },
       roadAlignment: invalidAlignment,
       roadAssessment: invalidRoadAssessment,
-      theoreticalFarCapSqm: plotAreaSqm * Y10_MAX_FAR,
+      theoreticalFarCapSqm: null,
       envelope: {
         roadSetupResolved: false,
         scenarioRoadWidthM: null,
@@ -143,17 +143,85 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     mappedFacingEdges,
     Boolean(input.cornerConditionUnresolved)
   );
+
+  // Fully outside supported zone ย.10-8: keep plot visible, suppress ย.10-8 FAR, envelope & concepts
+  if (zoneCheck.status === 'OUTSIDE') {
+    const clause55 = computeClause55ClearSpaceM(targetConceptHeightM);
+    const clause54 = computeClause54OpeningSetbackM(targetConceptHeightM);
+    return {
+      isValidPolygon: true,
+      plotAreaSqm,
+      perimeterM,
+      centroidLonLat: originLonLat,
+      originLonLat,
+      localPlotRing,
+      zoneCheck,
+      roadAlignment,
+      roadAssessment,
+      theoreticalFarCapSqm: null,
+      envelope: {
+        roadSetupResolved: false,
+        scenarioRoadWidthM: null,
+        v1HeightCapM: V1_BELOW_HIGH_RISE_CAP_M,
+        modeledForHeightOver15M: targetConceptHeightM > 15.0,
+        clause50FrontSetbackM: null,
+        governingFrontSetbackM: clause55,
+        sideRearSetbackM: Math.max(clause54, clause55),
+        setbackPolygons: [],
+        maxEnvelopeVolumeM3: 0,
+        maxEnvelopeSliceAreaSqm: 0,
+        frontEdgeLine: null,
+        inwardUnitNormal: null,
+        simplifiedPlaneAssumptions: [],
+      },
+      shortEnvelope: {
+        roadSetupResolved: false,
+        scenarioRoadWidthM: null,
+        v1HeightCapM: 15.0,
+        modeledForHeightOver15M: false,
+        clause50FrontSetbackM: null,
+        governingFrontSetbackM: 1.0,
+        sideRearSetbackM: clause54,
+        setbackPolygons: [],
+        maxEnvelopeVolumeM3: 0,
+        maxEnvelopeSliceAreaSqm: 0,
+        frontEdgeLine: null,
+        inwardUnitNormal: null,
+        simplifiedPlaneAssumptions: [],
+      },
+      concepts: [],
+      modeledChecksStatus: 'OUT_OF_V1_SCOPE',
+      overallVerdict: 'OUT_OF_V1_SCOPE',
+      ruleSummary: [
+        {
+          id: 'zone-y10-8',
+          title: 'Zoning Boundary (Approximate ย.10-8)',
+          clause: 'Bangkok Comp. Plan B.E. 2556 p. 173 (Approx.)',
+          status: 'OUT_OF_V1_SCOPE',
+          category: 'MODELED',
+          isAssumption: true,
+          detail: zoneCheck.detail,
+          limitText: 'Inside approximate ย.10-8',
+          actualText: `0.0 m² inside / ${zoneCheck.outsideAreaSqm.toFixed(1)} m² outside`,
+        },
+      ],
+      v1Exclusions: V1_EXCLUSIONS_LIST,
+    };
+  }
+
   const envelope = buildEnvelopeSummary(
     localPlotRing,
     mappedFacingEdges,
     roadAssessment,
-    targetConceptHeightM
+    targetConceptHeightM,
+    input.buildingType
   );
   const shortEnvelope = buildEnvelopeSummary(
     localPlotRing,
     mappedFacingEdges,
     roadAssessment,
-    input.buildingType === 'condo' ? 12.6 : 14.5
+    input.buildingType === 'condo' ? 12.6 : 14.5,
+    input.buildingType
   );
 
   const conceptOut = generateConcepts({
@@ -169,12 +237,7 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
 
   const primaryConcept = conceptOut.concepts[0];
   const modeledChecksStatus = primaryConcept ? primaryConcept.modeledChecksStatus : 'FAIL';
-  const overallVerdict =
-    zoneCheck.status === 'OUTSIDE'
-      ? 'OUT_OF_V1_SCOPE'
-      : primaryConcept
-        ? primaryConcept.overallVerdict
-        : 'FAIL';
+  const overallVerdict = primaryConcept ? primaryConcept.overallVerdict : 'FAIL';
 
   return {
     isValidPolygon: true,
