@@ -9,6 +9,35 @@ body,
 }
 
 .leaflet-container {
-  background: #0f172a;
+  background: #141416;
   font-family: inherit;
+}
+
+/* Neutral industrial-gray scrollbar for results & horizontal tables */
+.results-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #52525b #141416;
+}
+
+.results-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.results-scrollbar::-webkit-scrollbar-track {
+  background: #141416;
+}
+
+.results-scrollbar::-webkit-scrollbar-thumb {
+  background: #4a4a52;
+  border-radius: 4px;
+  border: 2px solid #141416;
+}
+
+.results-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #676773;
+}
+
+.results-scrollbar::-webkit-scrollbar-corner {
+  background: #141416;
 }

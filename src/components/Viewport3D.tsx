@@ -1,4 +1,5 @@
 import earcut from 'earcut';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -10,6 +11,8 @@ import type { ConceptDesign, FeasibilityResult, LonLat, Point2D, Polygon2D } fro
 interface Viewport3DProps {
   result: FeasibilityResult;
   activeConcept: ConceptDesign | null;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 }
 
 type CameraPreset = 'PERSP' | 'STREET_SECTION' | 'TOP';
@@ -177,12 +180,12 @@ function createTextSprite(text: string): THREE.Sprite {
   canvas.width = 384;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.fillStyle = 'rgba(24, 24, 27, 0.88)';
   ctx.fillRect(0, 8, 384, 48);
-  ctx.strokeStyle = 'rgba(100, 116, 139, 0.7)';
+  ctx.strokeStyle = 'rgba(113, 113, 122, 0.75)';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 9, 382, 46);
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = '#e4e4e7';
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -221,7 +224,12 @@ function clearAndDisposeGroup(group: THREE.Group): void {
   }
 }
 
-export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
+export function Viewport3D({
+  result,
+  activeConcept,
+  isFullscreen,
+  onToggleFullscreen,
+}: Viewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -244,7 +252,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     if (!el) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
+    scene.background = new THREE.Color(0x141416);
 
     const camera = new THREE.PerspectiveCamera(45, el.clientWidth / el.clientHeight, 0.5, 1200);
     camera.position.set(58, 48, 62);
@@ -259,7 +267,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.05);
+    const hemi = new THREE.HemisphereLight(0xf4f4f5, 0x27272a, 1.05);
     scene.add(hemi);
     const dir = new THREE.DirectionalLight(0xffffff, 1.1);
     dir.position.set(60, 95, 45);
@@ -267,7 +275,7 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(600, 600),
-      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ color: 0x1a1a1d, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.05;
@@ -294,9 +302,11 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
 
     const ro = new ResizeObserver(() => {
       if (!el) return;
-      camera.aspect = el.clientWidth / el.clientHeight;
+      const w = Math.max(1, el.clientWidth);
+      const h = Math.max(1, el.clientHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(el.clientWidth, el.clientHeight);
+      renderer.setSize(w, h);
     });
     ro.observe(el);
 
@@ -548,108 +558,143 @@ export function Viewport3D({ result, activeConcept }: Viewport3DProps) {
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
-      <div ref={mountRef} className="h-full w-full" />
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[1000] flex h-screen w-screen flex-col bg-[#141416]'
+          : 'flex h-full w-full flex-col overflow-hidden rounded-md border border-[#2b2b30] bg-[#141416]'
+      }
+    >
+      {/* 3D Canvas Area + Top Floating Toolbar */}
+      <div className="relative min-h-0 flex-1">
+        <div ref={mountRef} className="h-full w-full" />
 
-      {/* Top Toolbar: Camera presets & Layer toggles (non-overlapping flex bar) */}
-      <div className="pointer-events-none absolute left-2.5 right-2.5 top-2.5 flex flex-wrap items-center justify-between gap-1.5">
-        <div className="pointer-events-auto flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => setCameraPreset('PERSP')}
-            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-          >
-            3D Orbit
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraPreset('STREET_SECTION')}
-            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-          >
-            2:1 Profile
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraPreset('TOP')}
-            className="rounded bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-          >
-            Plan
-          </button>
-        </div>
-
-        <div className="pointer-events-auto flex flex-wrap gap-1">
-          {[
-            { label: 'Envelope', active: showEnvelope, toggle: () => setShowEnvelope((v) => !v) },
-            { label: 'Floors', active: showConcept, toggle: () => setShowConcept((v) => !v) },
-            { label: 'Open/Green', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
-            { label: 'Context', active: showContext, toggle: () => setShowContext((v) => !v) },
-          ].map((item) => (
+        {/* Top Toolbar: wraps cleanly on narrow panes */}
+        <div className="pointer-events-none absolute left-2.5 right-2.5 top-2.5 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="pointer-events-auto flex flex-wrap gap-1">
             <button
-              key={item.label}
               type="button"
-              onClick={item.toggle}
-              className={`rounded px-2 py-1 text-[11px] font-medium ring-1 transition ${
-                item.active
-                  ? 'bg-sky-500/20 text-sky-300 ring-sky-500/50'
-                  : 'bg-slate-900/80 text-slate-400 ring-slate-700'
-              }`}
+              onClick={() => setCameraPreset('PERSP')}
+              className="rounded border border-[#34343b] bg-[#18181b]/95 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 hover:bg-[#242429]"
             >
-              {item.label}
+              3D Orbit
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setCameraPreset('STREET_SECTION')}
+              className="rounded border border-[#34343b] bg-[#18181b]/95 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 hover:bg-[#242429]"
+            >
+              Height profile
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraPreset('TOP')}
+              className="rounded border border-[#34343b] bg-[#18181b]/95 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 hover:bg-[#242429]"
+            >
+              Plan
+            </button>
+          </div>
+
+          <div className="pointer-events-auto flex flex-wrap gap-1">
+            {[
+              { label: 'Envelope', active: showEnvelope, toggle: () => setShowEnvelope((v) => !v) },
+              { label: 'Floors', active: showConcept, toggle: () => setShowConcept((v) => !v) },
+              { label: 'Open space', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
+              { label: 'Surroundings', active: showContext, toggle: () => setShowContext((v) => !v) },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.toggle}
+                className={`rounded border px-2 py-1 text-[11px] font-medium transition ${
+                  item.active
+                    ? 'border-zinc-400 bg-[#27272c]/95 text-zinc-100'
+                    : 'border-[#2c2c33] bg-[#141416]/90 text-zinc-400 hover:border-zinc-600'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? 'Exit Fullscreen 3D' : 'Fullscreen 3D'}
+              className="inline-flex items-center gap-1 rounded border border-[#34343b] bg-[#18181b]/95 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-zinc-400 hover:bg-[#242429]"
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="h-3 w-3" /> Exit Fullscreen
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3 w-3" /> Fullscreen 3D
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Context Building Click Provenance Pill */}
+      {/* Dedicated Dismissible Building Inspector Row (in normal layout flow, below canvas, above legend) */}
       {inspectedContext && (
-        <div className="absolute bottom-14 left-2.5 z-10 max-w-xs rounded-md border border-slate-700 bg-slate-900/95 px-2.5 py-2 text-[11px] text-slate-200 shadow-lg backdrop-blur">
-          <div className="flex items-center justify-between gap-2 font-semibold text-white">
-            <span>{inspectedContext.name}</span>
+        <div
+          data-testid="building-inspector-row"
+          className="shrink-0 border-t border-[#2b2b30] bg-[#18181b] px-3 py-2 text-[11px] text-zinc-200"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 break-words">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-semibold text-zinc-100">{inspectedContext.name}</span>
+                <span className="font-medium text-amber-400">{inspectedContext.provenance}</span>
+              </div>
+              <div className="mt-0.5 break-words text-[10px] text-zinc-400">
+                OSM Way #{inspectedContext.osmWayId} · {inspectedContext.detail}
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setInspectedContext(null)}
-              className="text-slate-400 hover:text-white"
+              aria-label="Dismiss building inspector"
+              className="shrink-0 rounded border border-[#34343b] bg-[#121214] px-1.5 py-0.5 text-[11px] text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
             >
               ×
             </button>
           </div>
-          <div className="mt-0.5 text-amber-300">{inspectedContext.provenance}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">
-            OSM Way #{inspectedContext.osmWayId} · {inspectedContext.detail}
-          </div>
         </div>
       )}
 
-      {/* Provenance Legend */}
-      <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 rounded bg-slate-950/85 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
-        <div className="flex flex-wrap gap-3">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
-            {!activeEnvelope.roadSetupResolved
-              ? 'Envelope hidden (road setup unresolved)'
-              : activeEnvelope.modeledForHeightOver15M
-                ? `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${activeEnvelope.v1HeightCapM} m V1 cap)`
-                : `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Explicit Planting
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" /> Hardscape
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Rule Violation
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-600/80" /> Est. from Levels (11)
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-slate-600/80" /> Modeled Fallback 9m (268)
+      {/* Dedicated Provenance Legend Row (in normal layout flow; counts live under Sources & assumptions) */}
+      <div className="shrink-0 border-t border-[#2b2b30] bg-[#141416] px-3 py-2 text-[11px] text-zinc-300">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
+              {!activeEnvelope.roadSetupResolved
+                ? 'Envelope hidden (road unresolved)'
+                : activeEnvelope.modeledForHeightOver15M
+                  ? `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ ${activeEnvelope.v1HeightCapM} m)`
+                  : `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-500" /> Planting
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-slate-400" /> Hardscape
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-rose-500" /> Failing floor
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-600/80" /> Est. from levels
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-slate-600/80" /> Fallback 9 m
+            </span>
+          </div>
+          <span className="text-[10px] text-zinc-400">
+            Click a building to inspect height source
           </span>
         </div>
-        <span className="text-slate-400">
-          Click any surrounding building to inspect height provenance (OSM-tagged: 0/279)
-        </span>
       </div>
     </div>
   );
