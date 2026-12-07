@@ -454,6 +454,9 @@ export function ResultsPanel({ result, activeConcept, onSelectConcept }: Results
               Rule details
             </summary>
             <div className="mt-2 space-y-2 pl-5 text-[11px] text-zinc-400">
+              <p className="rounded border border-[#26262b] bg-[#121214] p-2 text-[10px] leading-relaxed text-zinc-300">
+                Facing-road matching checks whether the selected OpenStreetMap road centerline runs along the outward side of the highlighted plot edge within 28 m. 28 m is the app&apos;s screening threshold, not a legal setback, and a map match does not verify legal frontage or road width.
+              </p>
               {activeChecks.map((item) => (
                 <div key={item.id}>
                   <div className="font-medium text-zinc-300">

@@ -45,7 +45,7 @@ export const NAMED_MAPPED_ROADS: NamedRoadOption[] = (() => {
     ...sorted,
     {
       id: 'UNRESOLVED',
-      name: 'Unresolved / No Mapped Road Linked',
+      name: 'Road not listed / unknown',
       highwayClass: 'unknown',
       coordinates: [],
       segments: [],

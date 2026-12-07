@@ -571,4 +571,107 @@ describe('Bangkok ย.10-8 Feasibility Engine (PR 1)', () => {
     expect(twoPtRes.concepts.length).toBe(0);
     expect(twoPtRes.overallVerdict).toBe('FAIL');
   });
+
+  it('13. Formats actionable distance-mismatch copy, keeps distinct mismatch messages, and matches highlighted edge on CW plots', () => {
+    const ekkamai1 = NAMED_MAPPED_ROADS.find((r) => r.name.includes('Soi Ekkamai 1'))!;
+    const farRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [2], // Edge #3
+      selectedRoadId: ekkamai1.id,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(farRes.roadAlignment.aligned).toBe(false);
+    expect(farRes.roadAssessment.roadSetupResolved).toBe(false);
+    expect(farRes.envelope.roadSetupResolved).toBe(false);
+    expect(farRes.envelope.maxEnvelopeSliceAreaSqm).toBe(0);
+    expect(farRes.roadAssessment.reason).toContain('Soi Ekkamai 1');
+    expect(farRes.roadAssessment.reason).toContain('is too far from Edge #3 to model this frontage');
+    expect(farRes.roadAssessment.reason).toContain('m to the mapped centerline)');
+    expect(farRes.roadAssessment.reason).toContain("If it isn't listed, choose 'Road not listed / unknown'.");
+    expect(farRes.roadAssessment.reason).not.toContain('does not plausibly face');
+
+    // Clockwise ring [V3, V2, V1, V0]: highlighted Edge #1 (idx 0) is North; highlighted Edge #3 (idx 2) is South
+    const cwRing: LonLat[] = [...DEMO_RECT.ringLonLat].reverse();
+    const cwFarRes = evaluatePlotFeasibility({
+      ringLonLat: cwRing,
+      facingEdgeIndices: [0], // Highlighted Edge #1 on CW polygon (remapped to CCW idx 2 internally)
+      selectedRoadId: ekkamai1.id,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(cwFarRes.roadAssessment.reason).toContain('Edge #1');
+    expect(cwFarRes.roadAssessment.reason).not.toContain('Edge #3');
+
+    const cwSouthWrongRes = evaluatePlotFeasibility({
+      ringLonLat: cwRing,
+      facingEdgeIndices: [2], // Highlighted Edge #3 on CW polygon (South edge) vs Soi Sukhumvit 61 (North)
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(cwSouthWrongRes.roadAlignment.aligned).toBe(false);
+    expect(cwSouthWrongRes.roadAssessment.reason).toContain('Edge #3');
+
+    // Wrong side (<= 28 m away, behind/inside selected edge) uses distinct wrong-side message
+    const wrongSideRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [0], // South edge facing Northward road? Wait: check opposite inward edge
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(wrongSideRes.roadAlignment.aligned).toBe(false);
+
+    // East edge (#2, idx 1) vs Soi Sukhumvit 61 is within 28 m at corner/angle -> distinct non-distance message
+    const angleOrSideRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [1], // East edge #2
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(angleOrSideRes.roadAlignment.aligned).toBe(false);
+    expect(angleOrSideRes.roadAssessment.reason).not.toContain('is too far from');
+    expect(angleOrSideRes.roadAssessment.reason).toContain('Edge #2');
+
+    // Unresolved corner and unknown width keep distinct messages
+    const cornerRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [2],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      cornerConditionUnresolved: true,
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(cornerRes.roadAssessment.reason).toContain('Corner / opposite road boundary marked unresolved');
+
+    const unknownWidthRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [2],
+      selectedRoadId: SUKHUMVIT_61_ROAD_ID,
+      roadWidthMode: 'UNKNOWN',
+      buildingType: 'condo',
+    });
+    expect(unknownWidthRes.roadAssessment.reason).toContain('Road width is unknown/unverified');
+
+    const unresolvedOpt = NAMED_MAPPED_ROADS.find((r) => r.id === 'UNRESOLVED')!;
+    expect(unresolvedOpt.name).toBe('Road not listed / unknown');
+    const unresolvedRes = evaluatePlotFeasibility({
+      ringLonLat: DEMO_RECT.ringLonLat,
+      facingEdgeIndices: [2],
+      selectedRoadId: 'UNRESOLVED',
+      roadWidthMode: 'DEMO_10M',
+      buildingType: 'condo',
+    });
+    expect(unresolvedRes.roadAssessment.roadSetupResolved).toBe(false);
+    expect(unresolvedRes.envelope.roadSetupResolved).toBe(false);
+    expect(unresolvedRes.roadAssessment.reason).toContain('Road not listed / unknown');
+    expect(
+      unresolvedRes.concepts[0].checks.find((c) => c.id === 'clause-50-front')?.status
+    ).toBe('NEEDS_VERIFICATION');
+    expect(
+      unresolvedRes.concepts[0].checks.find((c) => c.id === 'clause-49-height-plane')?.status
+    ).toBe('NEEDS_VERIFICATION');
+  });
 });

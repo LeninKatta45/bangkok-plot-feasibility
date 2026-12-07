@@ -31,13 +31,15 @@ export function evaluateRoadEdgeAlignment(
   ccwLocalRing: Ring2D,
   facingEdgeIndices: number[],
   selectedRoad: NamedRoadOption | null,
-  originLonLat: LonLat
+  originLonLat: LonLat,
+  displayEdgeNumbers?: number[]
 ): RoadEdgeAlignment {
   if (!selectedRoad || selectedRoad.source === 'UNRESOLVED') {
     return {
       aligned: false,
       minDistanceM: null,
-      reason: 'No mapped road linked — road-dependent checks require site verification.',
+      reason:
+        'Road not listed / unknown — no facing road is assumed. Road-dependent setbacks, 2:1 height plane, and the 3D envelope require site verification.',
     };
   }
   if (facingEdgeIndices.length === 0 || ccwLocalRing.length < 3) {
@@ -62,8 +64,10 @@ export function evaluateRoadEdgeAlignment(
   }
 
   let worstEdgeDist = 0;
-  for (const rawIdx of facingEdgeIndices) {
+  for (let i = 0; i < facingEdgeIndices.length; i++) {
+    const rawIdx = facingEdgeIndices[i];
     const idx = ((rawIdx % open.length) + open.length) % open.length;
+    const edgeNum = displayEdgeNumbers?.[i] ?? idx + 1;
     const a = open[idx];
     const b = open[(idx + 1) % open.length];
     const ex = b[0] - a[0];
@@ -111,17 +115,21 @@ export function evaluateRoadEdgeAlignment(
     }
 
     if (!Number.isFinite(bestAlignedDist)) {
-      const distStr = Number.isFinite(bestAnyDist) ? `${bestAnyDist.toFixed(1)} m` : 'unknown distance';
-      const why =
-        bestAnyDist > MAX_PLAUSIBLE_ROAD_DIST_M
-          ? `closest segment is ${distStr} away (> ${MAX_PLAUSIBLE_ROAD_DIST_M} m threshold)`
-          : bestSideDot <= 0.5
-            ? `road lies behind or inside Edge #${idx + 1} rather than on its outward side`
-            : `road angle (|cos θ|=${bestParallelDot.toFixed(2)}) does not face Edge #${idx + 1}`;
+      let reason: string;
+      if (bestAnyDist > MAX_PLAUSIBLE_ROAD_DIST_M) {
+        const distLabel = Number.isFinite(bestAnyDist)
+          ? `${bestAnyDist < 28.5 ? bestAnyDist.toFixed(1) : Math.round(bestAnyDist)} m`
+          : 'an unknown distance';
+        reason = `${selectedRoad.name} is too far from Edge #${edgeNum} to model this frontage (${distLabel} to the mapped centerline). Select the road directly alongside the plot. If it isn't listed, choose 'Road not listed / unknown'.`;
+      } else if (bestSideDot <= 0.5) {
+        reason = `${selectedRoad.name} lies behind or inside Edge #${edgeNum} rather than on its outward side. Check the highlighted plot edge or choose 'Road not listed / unknown'.`;
+      } else {
+        reason = `${selectedRoad.name} meets Edge #${edgeNum} at an angle (|cos θ|=${bestParallelDot.toFixed(2)}) rather than running alongside it. Select the edge parallel to the road or choose 'Road not listed / unknown'.`;
+      }
       return {
         aligned: false,
         minDistanceM: Number.isFinite(bestAnyDist) ? bestAnyDist : null,
-        reason: `Selected road "${selectedRoad.name}" does not plausibly face Edge #${idx + 1} (${why}). Road-dependent checks require verification.`,
+        reason,
       };
     }
 

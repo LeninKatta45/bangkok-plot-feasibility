@@ -131,11 +131,16 @@ export function evaluatePlotFeasibility(input: PlotInput): FeasibilityResult {
     NAMED_MAPPED_ROADS.find((r) => r.id === input.selectedRoadId) ?? null;
 
   const zoneCheck = checkZoneContainment(cleanLonLat, originLonLat);
+  const edgeCount = cleanLonLat.length;
+  const displayEdgeNumbers = input.facingEdgeIndices.map(
+    (idx) => (((idx % edgeCount) + edgeCount) % edgeCount) + 1
+  );
   const roadAlignment = evaluateRoadEdgeAlignment(
     localPlotRing,
     mappedFacingEdges,
     selectedRoad,
-    originLonLat
+    originLonLat,
+    displayEdgeNumbers
   );
   const roadAssessment = buildRoadSetupAssessment(
     roadAlignment,

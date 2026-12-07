@@ -160,6 +160,9 @@ export function ControlPanel({
             Corner unresolved
           </label>
         </div>
+        <p className="mb-1.5 text-[10px] text-zinc-400">
+          Choose the road directly alongside the selected plot edge.
+        </p>
         <div className="flex flex-wrap items-center gap-1.5">
           <select
             id="mapped-road"
@@ -169,7 +172,9 @@ export function ControlPanel({
           >
             {NAMED_MAPPED_ROADS.map((road) => (
               <option key={road.id} value={road.id}>
-                {road.name} ({road.highwayClass})
+                {road.source === 'UNRESOLVED'
+                  ? road.name
+                  : `${road.name} (${road.highwayClass})`}
               </option>
             ))}
           </select>
@@ -200,7 +205,7 @@ export function ControlPanel({
             <Ruler className="h-3 w-3 text-zinc-400" /> Road width
           </div>
           <span className="text-[10px] text-zinc-400">
-            Demo widths are assumptions, not survey measurements
+            Demo widths are assumptions, not survey measurements.
           </span>
         </div>
         <div className="grid grid-cols-2 gap-1 @[350px]:grid-cols-4">
