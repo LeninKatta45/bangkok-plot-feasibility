@@ -584,7 +584,7 @@ export function Viewport3D({
               onClick={() => setCameraPreset('STREET_SECTION')}
               className="rounded border border-[#34343b] bg-[#18181b]/95 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 hover:bg-[#242429]"
             >
-              2:1 Profile
+              Height profile
             </button>
             <button
               type="button"
@@ -599,8 +599,8 @@ export function Viewport3D({
             {[
               { label: 'Envelope', active: showEnvelope, toggle: () => setShowEnvelope((v) => !v) },
               { label: 'Floors', active: showConcept, toggle: () => setShowConcept((v) => !v) },
-              { label: 'Open/Green', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
-              { label: 'Context', active: showContext, toggle: () => setShowContext((v) => !v) },
+              { label: 'Open space', active: showGroundLayers, toggle: () => setShowGroundLayers((v) => !v) },
+              { label: 'Surroundings', active: showContext, toggle: () => setShowContext((v) => !v) },
             ].map((item) => (
               <button
                 key={item.label}
@@ -663,36 +663,36 @@ export function Viewport3D({
         </div>
       )}
 
-      {/* Dedicated Provenance Legend Row (in normal layout flow) */}
+      {/* Dedicated Provenance Legend Row (in normal layout flow; counts live under Sources & assumptions) */}
       <div className="shrink-0 border-t border-[#2b2b30] bg-[#141416] px-3 py-2 text-[11px] text-zinc-300">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-sky-400/50 ring-1 ring-sky-400" />{' '}
               {!activeEnvelope.roadSetupResolved
-                ? 'Envelope hidden (road setup unresolved)'
+                ? 'Envelope hidden (road unresolved)'
                 : activeEnvelope.modeledForHeightOver15M
-                  ? `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front ground-up, ≤ ${activeEnvelope.v1HeightCapM} m V1 cap)`
+                  ? `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ ${activeEnvelope.v1HeightCapM} m)`
                   : `Envelope (${activeEnvelope.governingFrontSetbackM.toFixed(1)} m front, ≤ 15 m)`}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-500" /> Explicit Planting
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-500" /> Planting
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-slate-400" /> Hardscape
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-rose-500" /> Rule Violation
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-rose-500" /> Failing floor
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-600/80" /> Est. from Levels (11)
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-600/80" /> Est. from levels
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-slate-600/80" /> Modeled Fallback 9m (268)
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-slate-600/80" /> Fallback 9 m
             </span>
           </div>
           <span className="text-[10px] text-zinc-400">
-            Click any surrounding building to inspect height provenance (OSM-tagged: 0/279)
+            Click a building to inspect height source
           </span>
         </div>
       </div>

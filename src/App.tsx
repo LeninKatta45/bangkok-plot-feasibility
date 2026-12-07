@@ -249,15 +249,15 @@ export function App() {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b2b30] bg-[#161619] px-4 py-2.5">
         <div>
           <h1 className="text-sm font-semibold tracking-tight text-zinc-100 sm:text-base">
-            Bangkok Zone <span className="font-bold text-zinc-50">ย.10-8</span> Plot Feasibility Tool (V1)
+            Bangkok Plot Feasibility
           </h1>
           <p className="text-[11px] text-zinc-400">
-            Pre-architect feasibility explorer · Below-high-rise (&lt; 23 m / &lt; 10,000 m²) modeled scope · Not a BMA permit determination
+            Draw a plot, choose the road it faces, and compare what could fit in 3D.
           </p>
         </div>
         <div className="flex items-center gap-1.5 rounded border border-[#34343b] bg-[#1c1c20] px-2.5 py-1 text-[11px] text-zinc-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
-          Demo Plot &amp; 10 m / 8 m ROW are illustrative scenarios — verify survey &amp; road registry
+          <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" aria-hidden="true" />
+          Zone ย.10-8 only · Not a permit determination
         </div>
       </header>
 

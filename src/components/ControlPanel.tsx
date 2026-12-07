@@ -141,14 +141,14 @@ export function ControlPanel({
         </p>
       )}
 
-      {/* Row 2: Named Mapped Road & Facing Edges */}
+      {/* Row 2: Facing road & Plot edge */}
       <div className="border-t border-[#26262b] pt-2">
         <div className="mb-1 flex items-center justify-between gap-2">
           <label
             htmlFor="mapped-road"
             className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400"
           >
-            <Route className="h-3 w-3 text-zinc-400" /> Mapped Road &amp; Facing Edge
+            <Route className="h-3 w-3 text-zinc-400" /> Facing road
           </label>
           <label className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
             <input
@@ -173,7 +173,8 @@ export function ControlPanel({
               </option>
             ))}
           </select>
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Plot edge">
+            <span className="mr-0.5 text-[10px] font-medium text-zinc-400">Plot edge</span>
             {Array.from({ length: edgeCount }, (_, idx) => (
               <button
                 key={idx}
@@ -192,25 +193,30 @@ export function ControlPanel({
         </div>
       </div>
 
-      {/* Row 3: Road Width Scenario / Input */}
+      {/* Row 3: Road width */}
       <div className="border-t border-[#26262b] pt-2">
-        <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-          <Ruler className="h-3 w-3 text-zinc-400" /> Road Width Scenario (Legal ROW Unverified)
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <div className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            <Ruler className="h-3 w-3 text-zinc-400" /> Road width
+          </div>
+          <span className="text-[10px] text-zinc-400">
+            Demo widths are assumptions, not survey measurements
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-1 @[350px]:grid-cols-4">
           {(
             [
               { id: 'DEMO_10M', label: 'Demo: 10 m' },
               { id: 'DEMO_8M', label: 'Demo: 8 m' },
-              { id: 'USER_SUPPLIED', label: 'User ROW' },
-              { id: 'UNKNOWN', label: 'Unknown' },
+              { id: 'USER_SUPPLIED', label: 'Enter road width' },
+              { id: 'UNKNOWN', label: 'Road width unknown' },
             ] as const
           ).map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => onChangeRoadWidthMode(opt.id)}
-              className={`rounded border px-2 py-1 text-center font-medium transition ${
+              className={`rounded border px-1.5 py-1 text-center text-[11px] font-medium leading-tight transition ${
                 roadWidthMode === opt.id
                   ? 'border-zinc-400 bg-[#27272c] text-zinc-50'
                   : 'border-[#2c2c33] bg-[#111113] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
@@ -223,7 +229,7 @@ export function ControlPanel({
         {roadWidthMode === 'USER_SUPPLIED' && (
           <div className="mt-1.5 flex items-center gap-2">
             <label htmlFor="user-row-input" className="text-[11px] text-zinc-400">
-              ROW (m):
+              Width (m):
             </label>
             <input
               id="user-row-input"
@@ -235,7 +241,7 @@ export function ControlPanel({
               onChange={(e) => onChangeUserRowM(Number(e.target.value) || 0)}
               className="w-20 rounded border border-[#323239] bg-[#101012] px-2 py-0.5 text-xs tabular-nums text-zinc-100"
             />
-            <span className="text-[11px] text-amber-400">User-supplied (unverified)</span>
+            <span className="text-[11px] text-amber-400">Entered width (unverified)</span>
           </div>
         )}
       </div>
